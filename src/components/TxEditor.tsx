@@ -363,10 +363,6 @@ function TxEditorInner({ onClose, editing, initialDate }: { onClose: () => void;
               <span className="chev-r">›</span>
             </button>
           )}
-          <label className="field">
-          <span className="field-label">備註（選填）</span>
-          <input placeholder="例如：蜜粉、朋友生日" value={note} onChange={(e) => setNote(e.target.value)} maxLength={60} />
-        </label>
           <button type="button" className="row-pick" onClick={() => setCatOpen(!catOpen)} aria-expanded={catOpen}>
             <span className="muted small">分類</span>
             <span className="row-pick-val">{`${(expCats.find((c) => c.key === category) ?? allCats.find((c) => c.key === category))?.emoji ?? ''} ${category}${sub ? ` · ${sub}` : ''}`}</span>
@@ -378,6 +374,10 @@ function TxEditorInner({ onClose, editing, initialDate }: { onClose: () => void;
               <SubSelect def={expCats.find((c) => c.key === category) ?? allCats.find((c) => c.key === category)} value={sub} onChange={setSub} onAdd={newSub} />
             </>
           )}
+          <label className="field">
+          <span className="field-label">備註（選填）</span>
+          <input placeholder="例如：蜜粉、朋友生日" value={note} onChange={(e) => setNote(e.target.value)} maxLength={60} />
+        </label>
           <p className="info-line" title={payAcc?.kind === 'card' ? '刷卡：計入該卡未出帳金額與本月支出，等帳單扣款日才從銀行扣。' : '直接扣減該帳戶餘額並計入本月支出。'}>
             ⓘ {payAcc?.kind === 'card' ? `刷 ${payAcc.name}：記入未出帳，不扣銀行` : `直接從 ${payAcc?.name ?? '帳戶'} 扣款`}
             {category === '代墊款' && '・幫朋友付建議用「分帳」'}

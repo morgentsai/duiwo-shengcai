@@ -107,7 +107,7 @@ function TxEditorInner({ onClose, editing, initialDate }: { onClose: () => void;
   const [wFrom, setWFrom] = useState(editing?.tag === 'withdraw' ? editing.fromId ?? P.withdrawFrom : P.withdrawFrom)
   const [wTo, setWTo] = useState(editing?.tag === 'withdraw' ? editing.toId ?? P.withdrawTo : P.withdrawTo)
   const [moreCats, setMoreCats] = useState(false)
-  /** 手機輸入友善：分類、其他帳戶、更多（日期／分帳／備註）預設收合 */
+  /** 手機輸入友善：分類、其他帳戶、更多（日期／專案／分帳）預設收合；備註固定顯示 */
   const [catOpen, setCatOpen] = useState(!!editing)
   const [otherOpen, setOtherOpen] = useState(false)
   const [moreOpen, setMoreOpen] = useState(!!editing)
@@ -119,6 +119,12 @@ function TxEditorInner({ onClose, editing, initialDate }: { onClose: () => void;
     setDate(new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10))
   }
   const weekday = ['日', '一', '二', '三', '四', '五', '六'][new Date(`${date}T00:00:00Z`).getUTCDay()]
+  /** 中文日期：今年只顯示「11月29日」，其他年份加上年 */
+  const dateLabel = (() => {
+    const [y, m, d] = date.split('-').map(Number)
+    return `${y !== new Date().getFullYear() ? `${y}年` : ''}${m}月${d}日`
+  })()
+  const dateTag = date === todayStr() ? '今天' : ''
   const [note, setNote] = useState(editing?.note ?? '')
   // 分帳
   const [splitOn, setSplitOn] = useState(!!editing?.share)
@@ -357,6 +363,10 @@ function TxEditorInner({ onClose, editing, initialDate }: { onClose: () => void;
               <span className="chev-r">›</span>
             </button>
           )}
+          <label className="field">
+          <span className="field-label">備註（選填）</span>
+          <input placeholder="例如：蜜粉、朋友生日" value={note} onChange={(e) => setNote(e.target.value)} maxLength={60} />
+        </label>
           <button type="button" className="row-pick" onClick={() => setCatOpen(!catOpen)} aria-expanded={catOpen}>
             <span className="muted small">分類</span>
             <span className="row-pick-val">{`${(expCats.find((c) => c.key === category) ?? allCats.find((c) => c.key === category))?.emoji ?? ''} ${category}${sub ? ` · ${sub}` : ''}`}</span>
@@ -425,7 +435,8 @@ function TxEditorInner({ onClose, editing, initialDate }: { onClose: () => void;
 
       {mode === 'expense' && !moreOpen && (
         <button type="button" className="row-pick" onClick={() => setMoreOpen(true)}>
-          <span className="row-pick-val">更多：日期、分帳、備註</span>
+          <span className="muted small">日期・專案・分帳</span>
+          <span className="row-pick-val">{dateLabel} 週{weekday}{dateTag && `（${dateTag}）`}{project && ` · ${project}`}{splitOn && ' · 🤝 分帳'}</span>
           <span className="chev-r">›</span>
         </button>
       )}
@@ -433,6 +444,31 @@ function TxEditorInner({ onClose, editing, initialDate }: { onClose: () => void;
         <>
           {mode === 'expense' && (
             <>
+            <button type="button" className="row-pick" onClick={() => setMoreOpen(false)} aria-expanded>
+              <span className="muted small">日期・專案・分帳</span>
+              <span className="row-pick-val" />
+              <span className="chev-r">⌃</span>
+            </button>
+            </>
+          )}
+          <div className="field">
+            <span className="field-label">日期</span>
+            <div className="date-step">
+              <button type="button" className="icon-btn" onClick={() => stepDay(-1)} aria-label="前一天"><IconChevronL size={18} /></button>
+              <label className="date-pill">
+                <span className="date-pill-text">{dateLabel}<span className="muted"> 週{weekday}</span>{dateTag && <span className="date-today">{dateTag}</span>}</span>
+                <input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} aria-label="選擇日期" />
+              </label>
+              <button type="button" className="icon-btn" onClick={() => stepDay(1)} aria-label="後一天"><IconChevron size={18} /></button>
+            </div>
+          </div>
+          <label className="field">
+            <span className="field-label">專案標籤（選填）</span>
+            <input list="project-list" placeholder={projects.length ? '輸入或選擇現有標籤' : '例如：2026 花蓮'} value={project} onChange={(e) => setProject(e.target.value)} maxLength={30} />
+            <datalist id="project-list">{projects.map((p) => <option key={p} value={p} />)}</datalist>
+          </label>
+        {mode === 'expense' && (
+          <>
             <label className="toggle-row">
               <span>🤝 分帳（我先付，朋友之後還）</span>
               <input type="checkbox" className="switch" checked={splitOn} onChange={(e) => { setSplitOn(e.target.checked); if (e.target.checked && !mine && amt) evenSplit() }} />
@@ -460,28 +496,12 @@ function TxEditorInner({ onClose, editing, initialDate }: { onClose: () => void;
                 {lockedShare && <p className="small warn">已有朋友還款，分帳內容暫時鎖定。</p>}
               </div>
             )}
-            </>
-          )}
-        <div className="two-col">
-          <div className="field">
-            <span className="field-label">日期</span>
-            <div className="date-step">
-              <button type="button" className="icon-btn" onClick={() => stepDay(-1)} aria-label="前一天"><IconChevronL size={18} /></button>
-              <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-              <span className="small muted">週{weekday}</span>
-              <button type="button" className="icon-btn" onClick={() => stepDay(1)} aria-label="後一天"><IconChevron size={18} /></button>
-            </div>
-          </div>
-          <label className="field">
-            <span className="field-label">專案標籤（選填）</span>
-            <input list="project-list" placeholder={projects.length ? '輸入或選擇現有標籤' : '例如：2026 花蓮'} value={project} onChange={(e) => setProject(e.target.value)} maxLength={30} />
-            <datalist id="project-list">{projects.map((p) => <option key={p} value={p} />)}</datalist>
-          </label>
-        </div>
-        <label className="field">
-          <span className="field-label">備註</span>
-          <input placeholder="例如：蜜粉、朋友生日" value={note} onChange={(e) => setNote(e.target.value)} maxLength={60} />
-        </label>
+          </>
+        )}
+        {mode !== 'expense' && <label className="field">
+            <span className="field-label">備註（選填）</span>
+            <input placeholder="例如：蜜粉、朋友生日" value={note} onChange={(e) => setNote(e.target.value)} maxLength={60} />
+          </label>}
         </>
       )}
     </Sheet>

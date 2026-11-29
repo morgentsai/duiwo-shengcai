@@ -333,3 +333,10 @@ html { background: var(--bg); }
 .care-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
 .care-tag { font-size: 12px; padding: 3px 10px; border-radius: 999px; background: #fffdf7; border: 1px solid #efdfc2; color: var(--gold-ink, #6e4f22); }
 .care-fixed { padding: 12px 4px 0; }
+
+/* 記帳日期：中文顯示，點一下開啟原生日期選擇 */
+.date-pill { position: relative; flex: 1; min-width: 0; height: 42px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: 10px; background: #fff; font-size: 15.5px; font-weight: 600; cursor: pointer; }
+.date-pill-text { white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; }
+.date-pill .muted { font-weight: 500; }
+.date-today { font-size: 11.5px; font-weight: 700; color: #9A6B14; background: #FFF1CC; border-radius: 999px; padding: 2px 8px; margin-left: 4px; }
+.date-pill input[type="date"] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; border: 0; padding: 0; margin: 0; cursor: pointer; -webkit-appearance: none; appearance: none; }

@@ -356,3 +356,10 @@ button.owed-row { width: 100%; background: none; border-left: 0; border-right: 0
 .split-box { max-width: 100%; box-sizing: border-box; }
 .split-row { min-width: 0; }
 .split-row .split-name { min-width: 0; }
+
+/* 帳戶排序 */
+.sort-h { display: flex; align-items: center; justify-content: space-between; }
+.sort-toggle { font-size: 13px; font-weight: 600; color: #9A6B14; background: #FFF1CC; border: 0; border-radius: 999px; padding: 4px 12px; cursor: pointer; }
+.sort-btns { display: inline-flex; gap: 6px; flex: none; }
+.sort-btns .icon-btn { width: 34px; height: 34px; border-radius: 10px; background: #FBF3E1; border: 1px solid var(--line); font-size: 16px; font-weight: 700; color: #8A6420; }
+.sort-btns .icon-btn:disabled { opacity: .3; }

@@ -277,6 +277,20 @@ function useStoreValue() {
       })),
     [commit],
   )
+  /** 調整帳戶順序：在同一類（kinds）裡和上一個或下一個交換位置 */
+  const moveAccount = useCallback(
+    (id: string, dir: -1 | 1, kinds: Account['kind'][]) =>
+      commit((s) => {
+        const idx = s.accounts.map((a, i) => (kinds.includes(a.kind) ? i : -1)).filter((i) => i >= 0)
+        const pos = idx.findIndex((i) => s.accounts[i].id === id)
+        const other = idx[pos + dir]
+        if (pos < 0 || other === undefined) return s
+        const next = [...s.accounts]
+        ;[next[idx[pos]], next[other]] = [next[other], next[idx[pos]]]
+        return { ...s, accounts: next }
+      }),
+    [commit],
+  )
   const deleteAccount = useCallback(
     (id: string) =>
       commit((s) => ({
@@ -576,7 +590,7 @@ function useStoreValue() {
   return {
     state, hidden, setHidden, toast, flash,
     addTx, updateTx, deleteTx, runFlow, resetFlow,
-    upsertAccount, deleteAccount, cardStatement, upsertHolding, deleteHolding, setBudget, setBudgetCfg, setProfile, setGroup, setPrefs, addCustomCat, addCustomSub, removeCustomCat, removeCustomSub, expCats, pickCats, catOp, catEdit,
+    upsertAccount, moveAccount, deleteAccount, cardStatement, upsertHolding, deleteHolding, setBudget, setBudgetCfg, setProfile, setGroup, setPrefs, addCustomCat, addCustomSub, removeCustomCat, removeCustomSub, expCats, pickCats, catOp, catEdit,
     clearDemo, loadDemo, importState, importTxs, addTxs, deleteGroup, autopay, collect, collectFrom, setPersonGroup, addJar, deleteJar, moveJar,
     addRecur, removeRecur, runRecur,
     userEmail, syncStatus, syncError, lastSynced, signIn, signOut, syncNow,

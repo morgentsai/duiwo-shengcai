@@ -14,7 +14,7 @@ import { BankBadge } from '../components/ui'
 import { Avatar, ProfileCard, useProfile } from '../components/Profile'
 import { IconChevron, IconChevronL, IconStar } from '../components/icons'
 
-export const APP_VERSION = '3.7.1'
+export const APP_VERSION = '3.8.0'
 export type SettingsSub = 'profile' | 'prefs' | 'budget' | 'accounts' | 'cats' | 'recur' | 'sync' | 'data' | 'demo' | 'about'
 export const SETTINGS_TITLES: Record<SettingsSub, string> = {
   profile: '個人檔案', prefs: '記帳預設值', budget: '每月花費上限', accounts: '帳戶與信用卡', cats: '分類與子分類', recur: '週期性支出',
@@ -118,8 +118,9 @@ function SubView({ sub, back }: { sub: SettingsSub; back: () => void }) {
 }
 
 function AccountsSettings() {
-  const { state, hidden } = useStore()
+  const { state, hidden, moveAccount } = useStore()
   const [edit, setEdit] = useState<Account | null>(null)
+  const [sorting, setSorting] = useState<string | null>(null)
   const accs = state.accounts
   const name = (id?: string) => accs.find((a) => a.id === id)?.name ?? '未綁定'
   const groups: [string, AccountKind[]][] = [['銀行與現金', ['bank', 'cash']], ['信用卡', ['card']], ['證券戶', ['broker']], ['其他負債', ['loan']]]
@@ -135,10 +136,15 @@ function AccountsSettings() {
         if (!list.length && g === '其他負債') return null
         return (
           <div key={g}>
-            <div className="set-group-h">{g}</div>
+            <div className="set-group-h sort-h">
+              <span>{g}</span>
+              {list.length > 1 && (
+                <button type="button" className="sort-toggle" onClick={() => setSorting(sorting === g ? null : g)}>{sorting === g ? '完成' : '調整順序'}</button>
+              )}
+            </div>
             <div className="set-group">
-              {list.map((a) => (
-                <button key={a.id} className="set-row" onClick={() => setEdit(a)}>
+              {list.map((a, i) => (
+                <div key={a.id} className="set-row" role="button" tabIndex={0} onClick={() => sorting !== g && setEdit(a)}>
                   <BankBadge name={a.name} color={a.color} />
                   <span className="set-title">
                     {a.name} {a.primary && <IconStar size={12} className="star" />}{a.savings && <span className="tag save">儲蓄</span>}
@@ -150,8 +156,15 @@ function AccountsSettings() {
                           : `${a.tag ?? (a.kind === 'cash' ? '現金／電子錢包' : '銀行')}・${money(a.balance, hidden)}`}
                     </span>
                   </span>
-                  <IconChevron className="chev" size={16} />
-                </button>
+                  {sorting === g ? (
+                    <span className="sort-btns" onClick={(e) => e.stopPropagation()}>
+                      <button type="button" className="icon-btn" disabled={i === 0} aria-label={`${a.name} 往上`} onClick={() => moveAccount(a.id, -1, kinds)}>↑</button>
+                      <button type="button" className="icon-btn" disabled={i === list.length - 1} aria-label={`${a.name} 往下`} onClick={() => moveAccount(a.id, 1, kinds)}>↓</button>
+                    </span>
+                  ) : (
+                    <IconChevron className="chev" size={16} />
+                  )}
+                </div>
               ))}
             </div>
           </div>
@@ -162,7 +175,7 @@ function AccountsSettings() {
         <button className="btn ghost small" onClick={() => setEdit(make('card'))}>＋ 信用卡</button>
         <button className="btn ghost small" onClick={() => setEdit(make('broker'))}>＋ 證券戶</button>
       </div>
-      <p className="set-foot">點帳戶可修改名稱、結帳日／扣款日、扣繳銀行、主力卡 ★、交割帳戶與每月定投金額。</p>
+      <p className="set-foot">點帳戶可修改名稱、結帳日／扣款日、扣繳銀行、主力卡 ★、交割帳戶與每月定投金額；按各區右上的「調整順序」可用 ↑↓ 排序，資產頁與記帳選單會照這個順序顯示。</p>
       {edit && <AccountEditor acc={edit} onClose={() => setEdit(null)} />}
     </>
   )

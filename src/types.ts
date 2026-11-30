@@ -38,7 +38,17 @@ export const FX_CURRENCIES = ['USD', 'EUR', 'JPY', 'CNY', 'AUD', '多幣別'] as
 export const isFx = (a: { currency?: string }) => !!a.currency && a.currency !== 'TWD'
 
 export type TxType = 'expense' | 'income' | 'transfer'
-export type TxTag = 'withdraw' | 'cardpay' | 'etf' | 'payday' | 'collect' | 'trade' | 'dividend'
+export type TxTag = 'withdraw' | 'cardpay' | 'etf' | 'payday' | 'collect' | 'forgive' | 'trade' | 'dividend'
+
+/** 待收款類型：代墊（幫人先付）／借出（直接借錢） */
+export type RecvKind = 'advance' | 'loan'
+/** 對象分組 */
+export type PersonGroup = 'family' | 'friend' | 'work'
+export const PERSON_GROUPS: { value: PersonGroup; label: string }[] = [
+  { value: 'family', label: '家人' },
+  { value: 'friend', label: '朋友' },
+  { value: 'work', label: '工作' },
+]
 
 export interface Tx {
   id: string
@@ -61,8 +71,8 @@ export interface Tx {
   groupId?: string
   groupTitle?: string
   /** 分帳：付款工具扣總額 amount；mine 計入支出，其餘記為待收代墊 */
-  share?: { mine: number; parts: { name: string; amount: number }[] }
-  /** 收回代墊：沖銷的待收 id */
+  share?: { mine: number; parts: { name: string; amount: number }[]; kind?: RecvKind; due?: string }
+  /** 收回代墊／不收回：沖銷的待收 id */
   receivableIds?: string[]
   /** 證券交易（買進／賣出／配息） */
   trade?: Trade
@@ -91,6 +101,10 @@ export interface Receivable {
   note?: string
   /** 收回紀錄的交易 id */
   collectedBy?: string
+  /** 代墊（預設）或借出 */
+  kind?: RecvKind
+  /** 預計收回日（選填） */
+  due?: string
 }
 
 export interface InvSnapshot {
@@ -146,6 +160,8 @@ export interface AppState {
   /** 分類資料版本：2＝已是 10 分類，之後不再套用舊名稱對照 */
   catVer?: number
   receivables: Receivable[]
+  /** 待收對象分組：名稱 → 家人／朋友／工作 */
+  people?: Record<string, PersonGroup>
   /** 週期性支出規則（選填） */
   recurs?: Recur[]
   invSnapshots: InvSnapshot[]
@@ -267,6 +283,8 @@ export const CATEGORIES: CatDef[] = [
 /** 已停用、但舊紀錄仍可能使用的分類：不出現在選單／上限，歷史紀錄照常顯示與計算 */
 export const LEGACY_CATEGORIES: CatDef[] = [
   { key: '代墊款', emoji: '🤝', color: '#AF52DE', subs: ['代墊款'] },
+  { key: '借出', emoji: '💸', color: '#AF52DE', subs: [] },
+  { key: '借款不收回', emoji: '🕊️', color: '#FF375F', subs: [] },
 ]
 
 /** 快速記帳「常用項目」捷徑（依真實最高頻排序） */
@@ -310,6 +328,7 @@ export const TRANSFER_CATEGORIES: CatDef[] = [
   { key: '投資', emoji: '📈', color: '#8E8E93', subs: ['投入', '獲利了結', '配息再投入'] },
   { key: '領現', emoji: '🏧', color: '#8E8E93', subs: [] },
   { key: '收回代墊', emoji: '🤝', color: '#8E8E93', subs: [] },
+  { key: '收回借款', emoji: '💸', color: '#8E8E93', subs: [] },
   { key: '證券交易', emoji: '📊', color: '#8E8E93', subs: ['買進', '賣出'] },
 ]
 

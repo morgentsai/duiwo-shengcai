@@ -1,4 +1,4 @@
-import type { Account, AppState, BudgetCfg, Grp, EntryMode, EntryPrefs, Holding, InvSnapshot, Receivable, Tx, Recur, RecurFreq } from './types'
+import type { Account, AppState, BudgetCfg, Grp, EntryMode, EntryPrefs, Holding, InvSnapshot, PersonGroup, Receivable, Tx, Recur, RecurFreq } from './types'
 import { migrateCats } from './catmigrate'
 import { DEFAULT_FIXED, DEFAULT_SAVING_TARGET, INCOME_CATEGORIES, QUICK_PICKS, catMeta, expenseCats, isFx } from './types'
 
@@ -185,11 +185,15 @@ export function applyFull(s: AppState, tx: Tx, sign: 1 | -1): { state: AppState;
     if (sign === 1) {
       receivables = [
         ...receivables,
-        ...tx.share.parts.filter((p) => p.amount > 0).map((p, i) => ({ id: `${tx.id}-r${i}`, txId: tx.id, friend: p.name || '朋友', amount: p.amount, date: tx.date, note: tx.note || tx.sub || tx.category })),
+        ...tx.share.parts.filter((p) => p.amount > 0).map((p, i) => ({
+          id: `${tx.id}-r${i}`, txId: tx.id, friend: p.name || '朋友', amount: p.amount, date: tx.date,
+          note: tx.note || tx.sub || (tx.share?.kind === 'loan' ? '借款' : tx.category),
+          ...(tx.share?.kind ? { kind: tx.share.kind } : {}), ...(tx.share?.due ? { due: tx.share.due } : {}),
+        })),
       ]
     } else receivables = receivables.filter((x) => x.txId !== tx.id)
   }
-  if (tx.tag === 'collect' && tx.receivableIds?.length) {
+  if ((tx.tag === 'collect' || tx.tag === 'forgive') && tx.receivableIds?.length) {
     const ids = new Set(tx.receivableIds)
     receivables = receivables.map((x) => (ids.has(x.id) ? { ...x, collectedBy: sign === 1 ? tx.id : undefined } : x))
   }
@@ -263,6 +267,7 @@ export function monthStats(s: AppState, month: string, mode: StatMode = 'spend')
       const m = mode === 'cash' ? cashMonthOf(t, s.accounts) : monthOf(t.date)
       if (m !== month) continue
       const amt = myAmount(t)
+      if (!amt) continue
       expense += amt
       if (s.accounts.find((a) => a.id === t.fromId)?.kind === 'card') card += amt
       const k = t.category ?? '其他'
@@ -352,15 +357,29 @@ export function upsertSnapshot(s: AppState): InvSnapshot[] {
   return [...s.invSnapshots.filter((x) => x.month !== m), snap].sort((a, b) => (a.month < b.month ? -1 : 1)).slice(-36)
 }
 
+/** 待收款依對象彙總（含代墊／借出小計、是否逾期） */
 export function friendsOwed(s: AppState) {
-  const m = new Map<string, { friend: string; amount: number; items: Receivable[] }>()
+  const today = todayStr()
+  const m = new Map<string, { friend: string; amount: number; advance: number; loan: number; overdue: boolean; group?: PersonGroup; items: Receivable[] }>()
   for (const r of outstanding(s)) {
-    const f = m.get(r.friend) ?? { friend: r.friend, amount: 0, items: [] }
+    const f = m.get(r.friend) ?? { friend: r.friend, amount: 0, advance: 0, loan: 0, overdue: false, group: s.people?.[r.friend], items: [] }
     f.amount += r.amount
+    if (r.kind === 'loan') f.loan += r.amount
+    else f.advance += r.amount
+    if (r.due && r.due < today) f.overdue = true
     f.items.push(r)
     m.set(r.friend, f)
   }
+  for (const f of m.values()) f.items.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
   return [...m.values()].sort((a, b) => b.amount - a.amount)
+}
+
+/** 曾經出現過的待收對象（新到舊），供記帳時快速選 */
+export function knownPeople(s: AppState) {
+  const seen: string[] = []
+  for (const r of [...s.receivables].sort((a, b) => (a.date < b.date ? 1 : -1))) if (!seen.includes(r.friend)) seen.push(r.friend)
+  for (const n of Object.keys(s.people ?? {})) if (!seen.includes(n)) seen.push(n)
+  return seen
 }
 
 /** 主要現金錢包（每月領現目標的那個；LINE PAY MONEY 等電子錢包不算） */
@@ -422,7 +441,7 @@ export function txAccountsLabel(s: AppState, t: Tx) {
   const to = byId(s, t.toId)?.name
   if (t.type === 'expense') return f ?? '—'
   if (t.type === 'income') return to ?? '—'
-  if (t.tag === 'collect') return `待收代墊 → ${to ?? '—'}`
+  if (t.tag === 'collect') return `待收款 → ${to ?? '—'}`
   if (t.trade) return byId(s, t.trade.brokerId)?.name ?? '—'
   return `${f ?? '—'} → ${to ?? '—'}`
 }
@@ -440,6 +459,7 @@ export function monthFlows(s: AppState, month: string, end?: string) {
     if (!inRange(t.date)) continue
     if (t.type === 'income') add(t.trade ? 'src:div' : 'src:income', t.toId, t.amount)
     else if (t.type === 'expense') {
+      if (t.tag === 'forgive') continue // 不收回：錢早已在代墊／借出時流出，這裡只轉成支出
       add(t.fromId, 'sink:spend', myAmount(t))
       if (t.share) add(t.fromId, 'sink:recv', t.amount - t.share.mine)
     } else if (t.tag === 'collect') add('src:recv', t.toId, t.amount)
@@ -450,7 +470,7 @@ export function monthFlows(s: AppState, month: string, end?: string) {
   const used = new Set([...links.keys()].flatMap((k) => k.split('|')))
   const special: Record<string, [string, string]> = {
     'src:income': ['薪資與收入', '#34C759'], 'src:div': ['配息', '#30D158'], 'src:recv': ['代墊收回', '#AF52DE'], 'src:hold': ['賣出持股', '#FF9F0A'],
-    'sink:spend': ['實際消費', '#FF9F0A'], 'sink:recv': ['新增待收代墊', '#AF52DE'], 'sink:hold': ['買進 ETF／股票', '#34C759'],
+    'sink:spend': ['實際消費', '#FF9F0A'], 'sink:recv': ['新增待收款', '#AF52DE'], 'sink:hold': ['買進 ETF／股票', '#34C759'],
   }
   const nodes = [...used].map((id) => {
     const sp = special[id]

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { Account, AccountKind, Holding } from '../types'
 import { FX_CURRENCIES, isFx } from '../types'
 import { useStore } from '../store'
@@ -252,16 +252,39 @@ function BankRow({ a, onClick }: { a: Account; onClick: () => void }) {
   )
 }
 
+/**
+ * 數字輸入框：自己保留輸入中的文字，清空時不會被補回 0，
+ * 所以可以把第一個數字刪掉重打（例如 1230 → 刪光 → 13972）。
+ * 清空後離開欄位，會恢復原本的數值。
+ */
+function NumInput({ v, set, decimal, min, max }: { v: number | undefined; set: (n: number) => void; decimal?: boolean; min?: number; max?: number }) {
+  const shown = Number.isFinite(v) ? String(v) : ''
+  const [draft, setDraft] = useState(shown)
+  // 外部數值改變（例如換算匯率、被限制在 1–31）時同步顯示
+  useEffect(() => {
+    setDraft((d) => (d !== '' && d !== '-' && Number(d) === v ? d : shown))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [v])
+  return (
+    <input
+      inputMode={decimal ? 'decimal' : 'numeric'}
+      type="text"
+      value={draft}
+      onChange={(e) => {
+        const t = e.target.value.replace(/,/g, '').replace(decimal ? /[^\d.-]/g : /[^\d-]/g, '')
+        setDraft(t)
+        if (t === '' || t === '-' || t === '.' || !Number.isFinite(Number(t))) return
+        let n = Number(t)
+        if (min !== undefined && n < min) return
+        if (max !== undefined && n > max) n = max
+        set(n)
+      }}
+      onBlur={() => setDraft(shown)}
+    />
+  )
+}
 const numIn = (v: number | undefined, set: (n: number) => void, opts: { decimal?: boolean; min?: number; max?: number } = {}) => (
-  <input
-    inputMode={opts.decimal ? 'decimal' : 'numeric'}
-    type="number"
-    step={opts.decimal ? 'any' : 1}
-    min={opts.min}
-    max={opts.max}
-    value={Number.isFinite(v) ? v : ''}
-    onChange={(e) => set(e.target.value === '' ? 0 : Number(e.target.value))}
-  />
+  <NumInput v={v} set={set} {...opts} />
 )
 
 export function AccountEditor({ acc, onClose }: { acc: Account; onClose: () => void }) {

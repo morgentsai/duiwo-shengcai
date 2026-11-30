@@ -351,3 +351,4 @@ button.owed-row { width: 100%; background: none; border-left: 0; border-right: 0
 .recv-sum { display: flex; gap: 14px; margin: 2px 0 10px; color: #8A6420; }
 .chip-row.sub-mode { margin-top: 10px; }
 .inline-field input { flex: 1; min-width: 0; border: 0; background: transparent; font: inherit; font-size: 15px; padding: 8px 6px; color: var(--text); outline: none; }
+.date-pill.empty { font-weight: 500; }

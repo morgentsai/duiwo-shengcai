@@ -27,6 +27,15 @@ function Chip({ a, on, onClick, star }: { a: Account; on: boolean; onClick: () =
 }
 
 const ADD_SUB = '__add__'
+/** 中文日期：今年只顯示「11月29日」，其他年份加上年 */
+function zhDate(d: string) {
+  const [y, m, dd] = d.split('-').map(Number)
+  return `${y !== new Date().getFullYear() ? `${y}年` : ''}${m}月${dd}日`
+}
+function zhWeek(d: string) {
+  return ['日', '一', '二', '三', '四', '五', '六'][new Date(`${d}T00:00:00Z`).getUTCDay()]
+}
+
 /** 子分類：單行下拉，＋自訂 放在選單裡 */
 function SubSelect({ def, value, onChange, onAdd }: { def?: CatDef; value: string; onChange: (v: string) => void; onAdd?: () => void }) {
   const subs = def?.subs ?? []
@@ -459,10 +468,16 @@ function TxEditorInner({ onClose, editing, initialDate }: { onClose: () => void;
             placeholder="其他信用卡／錢包／銀行…"
             hidden={hidden}
           />
-          <label className="inline-field">
-            <span className="field-label">預計收回日</span>
-            <input type="date" value={due} onChange={(e) => setDue(e.target.value)} aria-label="預計收回日（選填）" />
-          </label>
+          <div className="field">
+            <span className="field-label">預計收回日（選填）</span>
+            <div className="date-step">
+              <label className={`date-pill ${due ? '' : 'empty'}`}>
+                <span className="date-pill-text">{due ? <>{zhDate(due)}<span className="muted"> 週{zhWeek(due)}</span></> : <span className="muted">點一下選日期</span>}</span>
+                <input type="date" value={due} onChange={(e) => setDue(e.target.value)} aria-label="預計收回日（選填）" />
+              </label>
+              {due && <button type="button" className="icon-btn" onClick={() => setDue('')} aria-label="清除預計收回日">×</button>}
+            </div>
+          </div>
           <p className="info-line">ⓘ {rKind === 'loan' ? '借出的錢算待收款（你的資產），不算支出' : '代墊的錢算待收款（你的資產），不算支出'}{payAcc?.kind === 'card' ? `；刷 ${payAcc.name} 記入未出帳` : ''}</p>
         </>
       )}

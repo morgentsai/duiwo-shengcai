@@ -167,6 +167,27 @@ function TxEditorInner({ onClose, editing, initialDate }: { onClose: () => void;
   const mineAmt = Math.round(Number(mine) || 0)
   const partAmts = parts.map((p) => Math.round(Number(p.amount) || 0))
   const splitDiff = amt - mineAmt - partAmts.reduce((x, y) => x + y, 0)
+  /** 改某一格後自動補平：改「我的份額」→ 差額給最後一位朋友；改朋友 → 差額回到我的份額 */
+  const n0 = (v: string) => Math.round(Number(v) || 0)
+  const editMine = (v: string) => {
+    setMine(v)
+    if (!amt || !parts.length) return
+    const others = parts.slice(0, -1).reduce((x, p) => x + n0(p.amount), 0)
+    const rest = Math.max(0, amt - n0(v) - others)
+    setParts(parts.map((p, j) => (j === parts.length - 1 ? { ...p, amount: String(rest) } : p)))
+  }
+  const editPart = (i: number, v: string) => {
+    const next = parts.map((x, j) => (j === i ? { ...x, amount: v } : x))
+    setParts(next)
+    if (!amt) return
+    setMine(String(Math.max(0, amt - next.reduce((x, p) => x + n0(p.amount), 0))))
+  }
+  /** 點常用朋友：填進第一個空白名字，沒有空格就新增一列 */
+  const pickFriend = (f: string) => {
+    const i = parts.findIndex((p) => !p.name.trim())
+    if (i >= 0) setParts(parts.map((p, j) => (j === i ? { ...p, name: f } : p)))
+    else setParts([...parts, { name: f, amount: '' }])
+  }
   const evenSplit = () => {
     const n = parts.length + 1
     const each = Math.floor(amt / n)
@@ -574,16 +595,24 @@ function TxEditorInner({ onClose, editing, initialDate }: { onClose: () => void;
               <div className="split-box">
                 <div className="split-row">
                   <span className="split-name strong">我的份額</span>
-                  <input className="split-amt" inputMode="numeric" value={mine} onChange={(e) => setMine(e.target.value.replace(/\D/g, ''))} placeholder="0" />
+                  <input className="split-amt" inputMode="numeric" value={mine} onChange={(e) => editMine(e.target.value.replace(/\D/g, ''))} placeholder="0" />
                 </div>
                 {parts.map((p, i) => (
                   <div key={i} className="split-row">
                     <input className="split-name" list="friend-list" placeholder={`朋友 ${i + 1}`} value={p.name} onChange={(e) => setParts(parts.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} />
-                    <input className="split-amt" inputMode="numeric" placeholder="0" value={p.amount} onChange={(e) => setParts(parts.map((x, j) => (j === i ? { ...x, amount: e.target.value.replace(/\D/g, '') } : x)))} />
+                    <input className="split-amt" inputMode="numeric" placeholder="0" value={p.amount} onChange={(e) => editPart(i, e.target.value.replace(/\D/g, ''))} />
                     {parts.length > 1 && <button type="button" className="icon-btn" aria-label="移除" onClick={() => setParts(parts.filter((_, j) => j !== i))}>×</button>}
                   </div>
                 ))}
                 <datalist id="friend-list">{friends.map((f) => <option key={f} value={f} />)}</datalist>
+                {friends.some((f) => !parts.some((p) => p.name.trim() === f)) && (
+                  <div className="chip-row friend-chips">
+                    <span className="muted tiny">常用朋友</span>
+                    {friends.filter((f) => !parts.some((p) => p.name.trim() === f)).slice(0, 12).map((f) => (
+                      <button key={f} type="button" className="chip small" onClick={() => pickFriend(f)}>{f}</button>
+                    ))}
+                  </div>
+                )}
                 <div className="split-actions">
                   <button type="button" className="chip small" onClick={() => setParts([...parts, { name: '', amount: '' }])}>＋ 加朋友</button>
                   <button type="button" className="chip small" disabled={!amt} onClick={evenSplit}>平均分攤</button>

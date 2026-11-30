@@ -352,3 +352,7 @@ button.owed-row { width: 100%; background: none; border-left: 0; border-right: 0
 .chip-row.sub-mode { margin-top: 10px; }
 .inline-field input { flex: 1; min-width: 0; border: 0; background: transparent; font: inherit; font-size: 15px; padding: 8px 6px; color: var(--text); outline: none; }
 .date-pill.empty { font-weight: 500; }
+.friend-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 8px; }
+.split-box { max-width: 100%; box-sizing: border-box; }
+.split-row { min-width: 0; }
+.split-row .split-name { min-width: 0; }

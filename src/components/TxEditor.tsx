@@ -1,17 +1,18 @@
 import { useMemo, useState } from 'react'
-import type { Account, CatDef, Tx } from '../types'
-import { INCOME_CATEGORIES, TRANSFER_CATEGORIES, isFx } from '../types'
+import type { Account, CatDef, PersonGroup, RecvKind, Tx } from '../types'
+import { INCOME_CATEGORIES, PERSON_GROUPS, TRANSFER_CATEGORIES, isFx } from '../types'
 import { useStore } from '../store'
-import { budgetAlert, cashWallet, defaultIncomeTo, defaultPayId, defaultSubFor, money, projectList, quickPickOf, resolvePrefs, todayStr } from '../logic'
+import { budgetAlert, cashWallet, defaultIncomeTo, defaultPayId, defaultSubFor, knownPeople, money, projectList, quickPickOf, resolvePrefs, todayStr } from '../logic'
 import { Segmented, Sheet } from './ui'
 import { IconChevron, IconChevronL, IconStar } from './icons'
 import { emitBurst } from './Burst'
 
-type Mode = 'expense' | 'income' | 'transfer' | 'withdraw'
+type Mode = 'expense' | 'income' | 'transfer' | 'withdraw' | 'receivable'
 
 function modeOf(t?: Tx): Mode {
   if (!t) return 'expense'
   if (t.type === 'transfer' && t.tag === 'withdraw') return 'withdraw'
+  if (t.type === 'expense' && t.share?.kind) return 'receivable'
   return t.type
 }
 
@@ -76,12 +77,12 @@ export function AccountSelect({ value, onChange, groups, label, placeholder, hid
 
 export function TxEditor({ open, onClose, editing, initialDate }: { open: boolean; onClose: () => void; editing?: Tx; initialDate?: string }) {
   if (!open) return null
-  if (editing && (editing.trade || editing.tag === 'collect')) return <TxDetail key={editing.id} t={editing} onClose={onClose} />
+  if (editing && (editing.trade || editing.tag === 'collect' || editing.tag === 'forgive')) return <TxDetail key={editing.id} t={editing} onClose={onClose} />
   return <TxEditorInner key={editing?.id ?? `new-${initialDate ?? ''}`} onClose={onClose} editing={editing} initialDate={initialDate} />
 }
 
 function TxEditorInner({ onClose, editing, initialDate }: { onClose: () => void; editing?: Tx; initialDate?: string }) {
-  const { state, addTx, updateTx, deleteTx, flash, hidden, expCats: allCats, pickCats: expCats, addCustomCat, addCustomSub, setPrefs, addRecur, runRecur } = useStore()
+  const { state, addTx, updateTx, deleteTx, flash, hidden, expCats: allCats, pickCats: expCats, addCustomCat, addCustomSub, setPrefs, addRecur, runRecur, setPersonGroup } = useStore()
   const P = useMemo(() => resolvePrefs(state), [state])
   const accs = state.accounts
   const cards = accs.filter((a) => a.kind === 'card')
@@ -132,12 +133,22 @@ function TxEditorInner({ onClose, editing, initialDate }: { onClose: () => void;
   const [parts, setParts] = useState<{ name: string; amount: string }[]>(
     editing?.share ? editing.share.parts.map((p) => ({ name: p.name, amount: String(p.amount) })) : [{ name: '', amount: '' }],
   )
-  const friends = useMemo(() => [...new Set(state.receivables.map((r) => r.friend))], [state.receivables])
+  const friends = useMemo(() => knownPeople(state), [state])
+  // 待收（代墊／借出）
+  const [rKind, setRKind] = useState<RecvKind>(editing?.share?.kind ?? 'advance')
+  const [person, setPerson] = useState(editing?.share?.kind ? editing.share.parts[0]?.name ?? '' : '')
+  const [pGroup, setPGroup] = useState<PersonGroup | ''>(() => (person ? state.people?.[person] ?? '' : ''))
+  const [due, setDue] = useState(editing?.share?.due ?? '')
+  const pickPerson = (n: string) => {
+    setPerson(n)
+    const g = state.people?.[n.trim()]
+    if (g) setPGroup(g)
+  }
   const lockedShare = !!editing && state.receivables.some((r) => r.txId === editing.id && r.collectedBy)
 
   const switchMode = (m: Mode) => {
     setMode(m)
-    setSub(defaultSubFor(P, m, category, incomeCat))
+    setSub(defaultSubFor(P, m === 'receivable' ? 'expense' : m, category, incomeCat))
     if (m === 'withdraw' && !amount) setAmount('5000')
   }
 
@@ -169,6 +180,15 @@ function TxEditorInner({ onClose, editing, initialDate }: { onClose: () => void;
         share = { mine: mineAmt, parts: ps }
       }
       tx = { ...common, type: 'expense', category, fromId, share }
+    } else if (mode === 'receivable') {
+      const name = person.trim()
+      if (!name) return flash(rKind === 'loan' ? '請填寫借給誰' : '請填寫幫誰代墊')
+      if (!fromId) return flash(rKind === 'loan' ? '請選擇錢從哪個帳戶出' : '請選擇付款方式')
+      if (pGroup) setPersonGroup(name, pGroup)
+      tx = {
+        ...common, sub: undefined, type: 'expense', fromId, category: rKind === 'loan' ? '借出' : '代墊款',
+        share: { mine: 0, parts: [{ name, amount: amt }], kind: rKind, ...(due ? { due } : {}) },
+      }
     } else if (mode === 'income') {
       tx = { ...common, type: 'income', category: incomeCat, toId }
     } else if (mode === 'transfer') {
@@ -196,6 +216,11 @@ function TxEditorInner({ onClose, editing, initialDate }: { onClose: () => void;
       const warn = mode === 'expense' ? budgetAlert(state, { category, sub: sub || undefined, amount: tx.share ? tx.share.mine : amt, date }) : ''
       addTx(tx)
       emitBurst(mode === 'expense' ? 'expense' : mode === 'income' ? 'income' : 'hope')
+      if (mode === 'receivable') {
+        flash(`已記下${rKind === 'loan' ? '借給' : '幫'} ${person.trim()} ${rKind === 'loan' ? '' : '代墊 '}${money(amt, hidden)}，算待收款`)
+        onClose()
+        return
+      }
       if (mode === 'expense' && P.rememberLastPay && fromId !== P.lastPayId) setPrefs({ lastPayId: fromId })
       if (mode === 'income' && P.rememberLastIncome && toId !== P.lastIncomeTo) setPrefs({ lastIncomeTo: toId })
       flash(mode === 'expense' ? `已記下 ${sub || category} ${money(amt, hidden)}${warn ? `\n${warn}` : ''}` : '已新增紀錄')
@@ -286,15 +311,31 @@ function TxEditorInner({ onClose, editing, initialDate }: { onClose: () => void;
       }
     >
       <Segmented<Mode>
-        value={mode}
+        value={mode === 'withdraw' ? 'transfer' : mode}
         onChange={switchMode}
         options={[
           { value: 'expense', label: '支出' },
           { value: 'income', label: '收入' },
           { value: 'transfer', label: '轉帳' },
-          { value: 'withdraw', label: '領現' },
+          { value: 'receivable', label: '待收' },
         ]}
       />
+      {(mode === 'transfer' || mode === 'withdraw') && (
+        <div className="chip-row sub-mode">
+          <button type="button" className={`chip ${mode === 'transfer' ? 'on' : ''}`} onClick={() => switchMode('transfer')}>🔁 一般轉帳</button>
+          <button type="button" className={`chip ${mode === 'withdraw' ? 'on' : ''}`} onClick={() => switchMode('withdraw')}>🏧 領現</button>
+        </div>
+      )}
+      {mode === 'receivable' && (
+        <Segmented<RecvKind>
+          value={rKind}
+          onChange={setRKind}
+          options={[
+            { value: 'advance', label: '🤝 代墊' },
+            { value: 'loan', label: '💸 借出' },
+          ]}
+        />
+      )}
       <div className={`amount-input ${mode}`}>
         <span className="cur">NT$</span>
         <input
@@ -382,6 +423,47 @@ function TxEditorInner({ onClose, editing, initialDate }: { onClose: () => void;
             ⓘ {payAcc?.kind === 'card' ? `刷 ${payAcc.name}：記入未出帳，不扣銀行` : `直接從 ${payAcc?.name ?? '帳戶'} 扣款`}
             {category === '代墊款' && '・幫朋友付建議用「分帳」'}
           </p>
+        </>
+      )}
+
+      {mode === 'receivable' && (
+        <>
+          <div className="section-label">{rKind === 'loan' ? '借給誰' : '幫誰代墊'}</div>
+          {friends.length > 0 && (
+            <div className="chip-row">
+              {friends.slice(0, 8).map((f) => (
+                <button key={f} type="button" className={`chip ${person.trim() === f ? 'on' : ''}`} onClick={() => pickPerson(f)}>{f}</button>
+              ))}
+            </div>
+          )}
+          <label className="inline-field">
+            <span className="field-label">對象</span>
+            <input list="person-list" placeholder="輸入名字或公司" value={person} onChange={(e) => pickPerson(e.target.value)} maxLength={20} />
+            <datalist id="person-list">{friends.map((f) => <option key={f} value={f} />)}</datalist>
+          </label>
+          <div className="chip-row">
+            {PERSON_GROUPS.map((g) => (
+              <button key={g.value} type="button" className={`chip small ${pGroup === g.value ? 'on' : ''}`} onClick={() => setPGroup(pGroup === g.value ? '' : g.value)}>{g.label}</button>
+            ))}
+          </div>
+          <div className="section-label">{rKind === 'loan' ? '錢從哪裡出' : '付款方式'}</div>
+          <div className="chip-row pay-row">
+            {chipAccs.map((c) => <Chip key={c.id} a={c} on={fromId === c.id} onClick={() => setFromId(c.id)} star={P.favAccounts.includes(c.id)} />)}
+          </div>
+          <AccountSelect
+            inline
+            label="其他"
+            value={chipIds.includes(fromId) ? '' : fromId}
+            onChange={(v) => v && setFromId(v)}
+            groups={payGroups}
+            placeholder="其他信用卡／錢包／銀行…"
+            hidden={hidden}
+          />
+          <label className="inline-field">
+            <span className="field-label">預計收回日</span>
+            <input type="date" value={due} onChange={(e) => setDue(e.target.value)} aria-label="預計收回日（選填）" />
+          </label>
+          <p className="info-line">ⓘ {rKind === 'loan' ? '借出的錢算待收款（你的資產），不算支出' : '代墊的錢算待收款（你的資產），不算支出'}{payAcc?.kind === 'card' ? `；刷 ${payAcc.name} 記入未出帳` : ''}</p>
         </>
       )}
 
@@ -500,7 +582,7 @@ function TxEditorInner({ onClose, editing, initialDate }: { onClose: () => void;
         )}
         {mode !== 'expense' && <label className="field">
             <span className="field-label">備註（選填）</span>
-            <input placeholder="例如：蜜粉、朋友生日" value={note} onChange={(e) => setNote(e.target.value)} maxLength={60} />
+            <input placeholder={mode === 'receivable' ? (rKind === 'loan' ? '借款原因（選填）' : '買了什麼，例如：保健品') : '例如：蜜粉、朋友生日'} value={note} onChange={(e) => setNote(e.target.value)} maxLength={60} />
           </label>}
         </>
       )}
@@ -524,14 +606,14 @@ function TxDetail({ t, onClose }: { t: Tx; onClose: () => void }) {
           ...(tr.kind === 'sell' && tr.costAtSell !== undefined ? [['已實現損益', money(tr.shares * (tr.price - tr.costAtSell) - tr.fee, hidden, { sign: true })] as [string, string]] : []),
         ]
     : [
-        ['類型', '收回代墊'], ['入帳', to?.name ?? '—'], ['金額', money(t.amount, hidden)], ['日期', t.date],
+        ['類型', t.tag === 'forgive' ? '不收回（轉支出）' : t.category ?? '收回代墊'], ...(t.tag === 'forgive' ? [] : [['入帳', to?.name ?? '—'] as [string, string]]), ['金額', money(t.amount, hidden)], ['日期', t.date],
         ['沖銷', state.receivables.filter((r) => t.receivableIds?.includes(r.id)).map((r) => `${r.friend} ${money(r.amount, hidden)}`).join('、') || '—'],
       ]
   return (
     <Sheet
       open
       onClose={onClose}
-      title={tr ? '證券交易' : '收回代墊'}
+      title={tr ? '證券交易' : t.tag === 'forgive' ? '不收回' : t.category ?? '收回代墊'}
       footer={
         <button
           className="btn danger ghost grow"

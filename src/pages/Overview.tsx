@@ -135,7 +135,7 @@ export function Overview({ goTab }: { onOpenTx: (t: Tx) => void; goTab: (t: 'tx'
             <Money v={T.invest} />
           </button>
           <button onClick={() => setCollectOpen(true)}>
-            <span className="k"><i className="dot" style={{ background: '#AF52DE' }} />待收代墊</span>
+            <span className="k"><i className="dot" style={{ background: '#AF52DE' }} />待收款</span>
             <Money v={T.receivable} />
           </button>
           <button onClick={() => goTab('assets')}>

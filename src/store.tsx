@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import type { Account, AppState, BudgetCfg, EntryPrefs, Grp, Holding, JarEntry, Profile, Recur, Tx } from './types'
+import type { Account, AppState, BudgetCfg, EntryPrefs, Grp, Holding, JarEntry, PersonGroup, Profile, Recur, Tx } from './types'
 import { setCustomCats, visibleCats } from './types'
 import { addCat as addCatOp, addSub as addSubOp, catsOf, deleteCat, deleteSub } from './catops'
 import type { OpResult } from './catops'
@@ -178,6 +178,61 @@ function useStoreValue() {
       return amount
     },
     [addTx],
+  )
+  /** 依金額向某位對象收回：從最早一筆開始沖銷，可只還一部分；多給的記收入；可選擇其餘不用還（轉成支出） */
+  const collectFrom = useCallback(
+    (friend: string, received: number, toId: string, date: string, forgiveRest: boolean) =>
+      commit((s) => {
+        const items = s.receivables
+          .filter((r) => r.friend === friend && !r.collectedBy)
+          .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
+        const owed = items.reduce((x, r) => x + r.amount, 0)
+        if (!owed) return s
+        const pay = Math.min(Math.max(received, 0), owed)
+        let receivables = s.receivables
+        const paidIds: string[] = []
+        const restIds: string[] = []
+        let left = pay
+        for (const r of items) {
+          if (left >= r.amount) {
+            paidIds.push(r.id)
+            left -= r.amount
+          } else if (left > 0) {
+            // 部分還款：拆成「已還」與「剩下」兩筆，原本那筆的來源交易不變
+            const restId = `${r.id}-p${uid().slice(0, 6)}`
+            receivables = receivables.flatMap((x) => (x.id === r.id ? [{ ...x, amount: left }, { ...x, id: restId, amount: r.amount - left }] : [x]))
+            paidIds.push(r.id)
+            restIds.push(restId)
+            left = 0
+          } else restIds.push(r.id)
+        }
+        let cur: AppState = { ...s, receivables }
+        const fresh: Tx[] = []
+        const push = (t: Omit<Tx, 'id'>) => {
+          const r = applyFull(cur, { ...t, id: uid() }, 1)
+          cur = r.state
+          fresh.push(r.tx)
+        }
+        const isLoan = items.every((r) => r.kind === 'loan')
+        if (pay > 0) push({ type: 'transfer', amount: pay, date, toId, tag: 'collect', category: isLoan ? '收回借款' : '收回代墊', receivableIds: paidIds, note: `${friend} 還${isLoan ? '借款' : '代墊款'}` })
+        if (received > owed) push({ type: 'income', amount: received - owed, date, toId, category: '退款/其他', sub: '其他', note: `${friend} 多給（跑腿費等）` })
+        if (forgiveRest && received < owed) {
+          const rest = receivables.filter((x) => restIds.includes(x.id))
+          const loanRest = rest.filter((x) => x.kind === 'loan')
+          const advRest = rest.filter((x) => x.kind !== 'loan')
+          const sum = (l: typeof rest) => l.reduce((x, r) => x + r.amount, 0)
+          if (advRest.length) push({ type: 'expense', amount: sum(advRest), date, tag: 'forgive', category: '人情公益', sub: '送禮請客', receivableIds: advRest.map((x) => x.id), note: `送給 ${friend}（代墊不用還）` })
+          if (loanRest.length) push({ type: 'expense', amount: sum(loanRest), date, tag: 'forgive', category: '借款不收回', receivableIds: loanRest.map((x) => x.id), note: `${friend} 借款不收回` })
+        }
+        return { ...cur, txs: [...fresh.reverse(), ...s.txs] }
+      }),
+    [commit],
+  )
+  /** 設定待收對象的分組（家人／朋友／工作） */
+  const setPersonGroup = useCallback(
+    (name: string, g: PersonGroup) =>
+      commit((s) => (s.people?.[name] === g ? s : { ...s, people: { ...(s.people ?? {}), [name]: g } })),
+    [commit],
   )
 
   // ---------- 發薪日分流 ----------
@@ -522,7 +577,7 @@ function useStoreValue() {
     state, hidden, setHidden, toast, flash,
     addTx, updateTx, deleteTx, runFlow, resetFlow,
     upsertAccount, deleteAccount, cardStatement, upsertHolding, deleteHolding, setBudget, setBudgetCfg, setProfile, setGroup, setPrefs, addCustomCat, addCustomSub, removeCustomCat, removeCustomSub, expCats, pickCats, catOp, catEdit,
-    clearDemo, loadDemo, importState, importTxs, addTxs, deleteGroup, autopay, collect, addJar, deleteJar, moveJar,
+    clearDemo, loadDemo, importState, importTxs, addTxs, deleteGroup, autopay, collect, collectFrom, setPersonGroup, addJar, deleteJar, moveJar,
     addRecur, removeRecur, runRecur,
     userEmail, syncStatus, syncError, lastSynced, signIn, signOut, syncNow,
   }

@@ -54,7 +54,7 @@ export function Assets() {
         <div className="asset-split">
           <div><span className="k">銀行與現金</span><Money v={T.liquid} /></div>
           <div><span className="k">投資市值</span><Money v={T.invest} /></div>
-          <div><span className="k">待收代墊</span><Money v={T.receivable} /></div>
+          <div><span className="k">待收款</span><Money v={T.receivable} /></div>
           <div><span className="k">信用卡與負債</span><Money v={-T.debt} /></div>
         </div>
       </section>

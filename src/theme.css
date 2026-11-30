@@ -340,3 +340,14 @@ html { background: var(--bg); }
 .date-pill .muted { font-weight: 500; }
 .date-today { font-size: 11.5px; font-weight: 700; color: #9A6B14; background: #FFF1CC; border-radius: 999px; padding: 2px 8px; margin-left: 4px; }
 .date-pill input[type="date"] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; border: 0; padding: 0; margin: 0; cursor: pointer; -webkit-appearance: none; appearance: none; }
+
+/* ---------- 待收款（代墊／借出） ---------- */
+button.owed-row { width: 100%; background: none; border-left: 0; border-right: 0; border-bottom: 0; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.owed-row.overdue .row-sub { color: #C0703A; }
+.owed-row.overdue .avatar { box-shadow: 0 0 0 2px #F2B36B; }
+.recv-tag { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 600; background: #F6EBD3; color: #8A6420; vertical-align: 1px; }
+.recv-tag.loan { background: #EFE4F7; color: #7A4FA0; }
+.collect-item .recv-tag { margin-left: 0; flex: none; }
+.recv-sum { display: flex; gap: 14px; margin: 2px 0 10px; color: #8A6420; }
+.chip-row.sub-mode { margin-top: 10px; }
+.inline-field input { flex: 1; min-width: 0; border: 0; background: transparent; font: inherit; font-size: 15px; padding: 8px 6px; color: var(--text); outline: none; }

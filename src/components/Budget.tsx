@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react'
-import type { BudgetCfg, Grp } from '../types'
+import type { BudgetCfg, Grp, Tx } from '../types'
 import { DEFAULT_SAVING_TARGET, GROUP_META, catMeta } from '../types'
 import { useStore } from '../store'
-import { budgetLimits, budgetStatus, groupAverages, groupLimitHints, groupStatus, incomeEstimate, money, monthLabel, quickKey, shiftMonth, thisMonth } from '../logic'
+import { budgetLimits, budgetStatus, groupAverages, groupLimitHints, groupOf, groupStatus, incomeEstimate, isSavingAcc, lastDayOfMonth, money, monthLabel, myAmount, quickKey, shiftMonth, thisMonth } from '../logic'
 import type { BudgetLevel } from '../logic'
-import { Segmented } from './ui'
+import { Segmented, Sheet } from './ui'
+import { TxRow } from './TxRow'
 
 type Row = { key: string; spent: number; limit: number; remain: number; ratio: number; level: BudgetLevel }
 
@@ -24,10 +25,10 @@ function Remain({ r }: { r: Row }) {
     : <span className={`b-remain ${r.level}`}>餘額 {money(r.remain, hidden)}</span>
 }
 
-function BudgetRow({ r, label, sub }: { r: Row; label: string; sub?: boolean }) {
+function BudgetRow({ r, label, sub, onOpen }: { r: Row; label: string; sub?: boolean; onOpen?: () => void }) {
   const { hidden } = useStore()
   return (
-    <div className={`brow ${sub ? 'sub' : ''}`}>
+    <div className={`brow ${sub ? 'sub' : ''} ${onOpen ? 'tappable' : ''}`} onClick={onOpen} role={onOpen ? 'button' : undefined} tabIndex={onOpen ? 0 : undefined}>
       <div className="brow-top">
         <span className="brow-name">{label}</span>
         <Remain r={r} />
@@ -72,12 +73,12 @@ function TotalBox({ st }: { st: ReturnType<typeof budgetStatus> }) {
 type GStatus = ReturnType<typeof groupStatus>
 
 /** 儲蓄進度：越多越好，一律用綠色系（達標更深） */
-function SavingRow({ sv }: { sv: GStatus['saving'] }) {
+function SavingRow({ sv, onOpen }: { sv: GStatus['saving']; onOpen?: () => void }) {
   const { hidden } = useStore()
   const m = GROUP_META.saving
   const done = sv.saved >= sv.target
   return (
-    <div className="brow grp-row">
+    <div className={`brow grp-row ${onOpen ? 'tappable' : ''}`} onClick={onOpen} role={onOpen ? 'button' : undefined} tabIndex={onOpen ? 0 : undefined}>
       <div className="brow-top">
         <span className="brow-name">{m.emoji} {m.label}</span>
         <span className={`b-remain save ${done ? 'done' : ''}`}>{done ? `已達標 +${money(sv.saved - sv.target, hidden)}` : `還差 ${money(sv.remain, hidden)}`}</span>
@@ -91,19 +92,71 @@ function SavingRow({ sv }: { sv: GStatus['saving'] }) {
   )
 }
 
-function GroupRows({ st }: { st: GStatus }) {
+function GroupRows({ st, onOpen }: { st: GStatus; onOpen?: (k: Grp | 'saving') => void }) {
   return (
     <div className="brows">
-      {(['fixed', 'variable'] as Grp[]).map((k) => <BudgetRow key={k} r={st[k]} label={`${GROUP_META[k].emoji} ${GROUP_META[k].label}`} />)}
-      <SavingRow sv={st.saving} />
+      {(['fixed', 'variable'] as Grp[]).map((k) => <BudgetRow key={k} r={st[k]} label={`${GROUP_META[k].emoji} ${GROUP_META[k].label}`} onOpen={onOpen && (() => onOpen(k))} />)}
+      <SavingRow sv={st.saving} onOpen={onOpen && (() => onOpen('saving'))} />
     </div>
   )
 }
 
+/** 點三大類 → 本月明細：先看各分類合計，再看每一筆（點一筆可編輯） */
+function GroupDetail({ k, month, onClose, onOpenTx }: { k: Grp | 'saving'; month: string; onClose: () => void; onOpenTx?: (t: Tx) => void }) {
+  const { state, hidden } = useStore()
+  const start = `${month}-01`, end = lastDayOfMonth(month)
+  const acc = (id?: string) => state.accounts.find((a) => a.id === id)
+  const list = useMemo(() => {
+    const inMonth = state.txs.filter((t) => t.date >= start && t.date <= end)
+    const rows = k === 'saving'
+      ? inMonth.filter((t) => t.type === 'transfer' && !t.trade && isSavingAcc(acc(t.toId)) !== isSavingAcc(acc(t.fromId)))
+      : inMonth.filter((t) => t.type === 'expense' && groupOf(state.groupMap, t.category ?? '其他', t.sub) === k)
+    return rows.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state, k, month])
+  const val = (t: Tx) => (k === 'saving' ? (isSavingAcc(acc(t.toId)) ? t.amount : -t.amount) : myAmount(t))
+  const total = list.reduce((x, t) => x + val(t), 0)
+  const byCat = useMemo(() => {
+    const m: Record<string, { v: number; n: number }> = {}
+    for (const t of list) {
+      const key = k === 'saving' ? (acc(isSavingAcc(acc(t.toId)) ? t.toId : t.fromId)?.name ?? '儲蓄') : (t.category ?? '其他')
+      const r = (m[key] ??= { v: 0, n: 0 }); r.v += val(t); r.n++
+    }
+    return Object.entries(m).sort((a, b) => b[1].v - a[1].v)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [list])
+  const meta = GROUP_META[k]
+  return (
+    <Sheet open onClose={onClose} title={`${meta.emoji} ${meta.label}・${monthLabel(month)}`}>
+      <div className="gd-total">
+        <span className="muted small">{k === 'saving' ? '本月淨存入' : '本月已花'}</span>
+        <span className="num big">{money(total, hidden)}</span>
+        <span className="muted tiny">{list.length} 筆</span>
+      </div>
+      {byCat.length > 0 && (
+        <div className="gd-cats">
+          {byCat.map(([c, r]) => (
+            <div key={c} className="gd-cat">
+              <span>{k === 'saving' ? '🏦' : catMeta(c).emoji} {c}<span className="muted tiny"> × {r.n}</span></span>
+              <span className="num">{money(r.v, hidden)}</span>
+            </div>
+          ))}
+        </div>
+      )}
+      <h3 className="pref-h">明細</h3>
+      {list.length
+        ? <div className="tx-list">{list.map((t) => <TxRow key={t.id} t={t} showDate onClick={onOpenTx ? () => { onClose(); onOpenTx(t) } : undefined} />)}</div>
+        : <p className="muted small">這個月還沒有{k === 'saving' ? '存入儲蓄的紀錄' : '這一類的支出'}。</p>}
+      {k !== 'saving' && <p className="muted tiny">分類屬於哪一類，可以到「設定 → 每月花費上限」調整。分帳只算你自己的份額。</p>}
+    </Sheet>
+  )
+}
+
 /** 總覽：三大類預算 */
-export function GroupCard() {
+export function GroupCard({ onOpenTx }: { onOpenTx?: (t: Tx) => void } = {}) {
   const { state } = useStore()
   const st = useMemo(() => groupStatus(state, thisMonth()), [state])
+  const [open, setOpen] = useState<Grp | 'saving' | null>(null)
   const noBudget = !st.fixed.limit && !st.variable.limit
   return (
     <section className="card budget-mini" id="group-card">
@@ -111,7 +164,9 @@ export function GroupCard() {
         <h2>三大類預算</h2>
         <a className="link" href="#settings/budget">設定 ›</a>
       </div>
-      <GroupRows st={st} />
+      <GroupRows st={st} onOpen={setOpen} />
+      <p className="muted tiny gd-hint">點各類可看本月明細</p>
+      {open && <GroupDetail k={open} month={thisMonth()} onClose={() => setOpen(null)} onOpenTx={onOpenTx} />}
       {noBudget && <p className="muted tiny">固定支出／照顧與分享還沒設預算，<a href="#settings/budget" className="link">到「設定 → 每月花費上限」</a>依收入分配。</p>}
     </section>
   )

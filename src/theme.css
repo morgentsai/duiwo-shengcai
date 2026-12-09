@@ -363,3 +363,14 @@ button.owed-row { width: 100%; background: none; border-left: 0; border-right: 0
 .sort-btns { display: inline-flex; gap: 6px; flex: none; }
 .sort-btns .icon-btn { width: 34px; height: 34px; border-radius: 10px; background: #FBF3E1; border: 1px solid var(--line); font-size: 16px; font-weight: 700; color: #8A6420; }
 .sort-btns .icon-btn:disabled { opacity: .3; }
+
+/* 三大類預算：點開明細 */
+.brow.tappable { cursor: pointer; border-radius: 10px; transition: background .15s; }
+.brow.tappable:active, .brow.tappable:hover { background: #FBF5E8; }
+.brow.tappable .brow-name::after { content: ' ›'; color: #B9975B; font-weight: 600; }
+.gd-hint { text-align: right; margin-top: 2px; }
+.gd-total { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 0 14px; }
+.gd-total .num.big { font-size: 28px; font-weight: 700; color: #8A6420; }
+.gd-cats { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 12px; padding: 4px 12px; margin-bottom: 12px; background: #FFFCF5; }
+.gd-cat { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); font-size: 14.5px; }
+.gd-cat:first-child { border-top: 0; }

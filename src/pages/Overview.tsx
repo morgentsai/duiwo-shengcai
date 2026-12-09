@@ -40,7 +40,7 @@ function Route({ from, to }: { from?: Account; to?: Account }) {
 /** 每月發薪日（幾號）。只有這一天總覽才會顯示「發薪日資金分流」 */
 const PAYDAY = 5
 
-export function Overview({ goTab }: { onOpenTx: (t: Tx) => void; goTab: (t: 'tx' | 'assets' | 'analytics') => void }) {
+export function Overview({ goTab, onOpenTx }: { onOpenTx: (t: Tx) => void; goTab: (t: 'tx' | 'assets' | 'analytics') => void }) {
   const { state, runFlow, resetFlow, flash, autopay, hidden } = useStore()
   const T = totals(state)
   const month = thisMonth()
@@ -293,7 +293,7 @@ export function Overview({ goTab }: { onOpenTx: (t: Tx) => void; goTab: (t: 'tx'
           </div>
         </section>
 
-      <GroupCard />
+      <GroupCard onOpenTx={onOpenTx} />
 
       {collectOpen && <CollectSheet onClose={() => setCollectOpen(false)} />}
 

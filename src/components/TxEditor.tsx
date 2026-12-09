@@ -580,11 +580,22 @@ function TxEditorInner({ onClose, editing, initialDate }: { onClose: () => void;
               <button type="button" className="icon-btn" onClick={() => stepDay(1)} aria-label="後一天"><IconChevron size={18} /></button>
             </div>
           </div>
-          <label className="field">
+          <div className="field">
             <span className="field-label">專案標籤（選填）</span>
-            <input list="project-list" placeholder={projects.length ? '輸入或選擇現有標籤' : '例如：2026 花蓮'} value={project} onChange={(e) => setProject(e.target.value)} maxLength={30} />
-            <datalist id="project-list">{projects.map((p) => <option key={p} value={p} />)}</datalist>
-          </label>
+            <div className="proj-row">
+              <input placeholder={projects.length ? '輸入新標籤，或從右邊選' : '例如：2026 花蓮'} value={project} onChange={(e) => setProject(e.target.value)} maxLength={30} aria-label="專案標籤" />
+              {projects.length > 0 && (
+                <label className="proj-pick">
+                  <span>{projects.includes(project.trim()) ? '換一個' : '選擇'} ▾</span>
+                  {/* 原生下拉選單：手機上會跳出滾輪選擇，最近用過的排最前面 */}
+                  <select value={projects.includes(project.trim()) ? project.trim() : ''} onChange={(e) => setProject(e.target.value)} aria-label="選擇已有的專案標籤">
+                    <option value="">（不加標籤）</option>
+                    {projects.map((p) => <option key={p} value={p}>{p}</option>)}
+                  </select>
+                </label>
+              )}
+            </div>
+          </div>
         {mode === 'expense' && (
           <>
             <label className="toggle-row">

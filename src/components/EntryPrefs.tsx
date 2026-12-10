@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import type { Account, EntryMode, EntryPrefs } from '../types'
-import { INCOME_CATEGORIES, isFx } from '../types'
+import { isFx } from '../types'
 import { useStore } from '../store'
 import { cashWallet, quickKey, quickPickOf, resolvePrefs } from '../logic'
 import { Segmented } from './ui'
@@ -11,7 +11,7 @@ const MODE_LABEL: Record<EntryMode, string> = { expense: '支出', income: '收�
 
 /** 設定頁：記帳預設值（隨同步資料一起存） */
 export function EntryPrefsCard({ standalone }: { standalone?: boolean } = {}) {
-  const { state, setPrefs, pickCats: expCats, hidden, flash } = useStore()
+  const { state, setPrefs, pickCats: expCats, incCats, hidden, flash } = useStore()
   const P = useMemo(() => resolvePrefs(state), [state])
   const accs = state.accounts
   const cards = accs.filter((a) => a.kind === 'card')
@@ -34,7 +34,7 @@ export function EntryPrefsCard({ standalone }: { standalone?: boolean } = {}) {
   const [addKey, setAddKey] = useState('')
   /** 目前正在編輯哪一類的預設值（只影響這個畫面，不會改到打開時的預設分頁） */
   const [editMode, setEditMode] = useState<EntryMode>('expense')
-  const incDef = INCOME_CATEGORIES.find((c) => c.key === P.incomeCat)
+  const incDef = incCats.find((c) => c.key === P.incomeCat)
   const set = (patch: Partial<EntryPrefs>) => setPrefs(patch)
   const catDef = expCats.find((c) => c.key === P.category)
   const qp = P.quickPicks
@@ -160,7 +160,7 @@ export function EntryPrefsCard({ standalone }: { standalone?: boolean } = {}) {
             <label className="field">
               <span className="field-label">預設收入分類</span>
               <select value={P.incomeCat} onChange={(e) => set({ incomeCat: e.target.value, incomeSub: '' })}>
-                {INCOME_CATEGORIES.map((c) => <option key={c.key} value={c.key}>{c.emoji} {c.key}</option>)}
+                {incCats.map((c) => <option key={c.key} value={c.key}>{c.emoji} {c.key}</option>)}
               </select>
             </label>
             <label className="field">

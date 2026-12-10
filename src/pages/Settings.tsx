@@ -10,11 +10,12 @@ import { AllocationSettings } from '../components/Allocation'
 import { DataCard, DemoCard, SyncCard, TemplateCard } from '../components/SettingsCards'
 import { AccountEditor } from './Assets'
 import { CatManager } from '../components/CatEditor'
-import { BankBadge } from '../components/ui'
+import { IncomeCatManager } from '../components/IncomeCatEditor'
+import { BankBadge, Segmented } from '../components/ui'
 import { Avatar, ProfileCard, useProfile } from '../components/Profile'
 import { IconChevron, IconChevronL, IconStar } from '../components/icons'
 
-export const APP_VERSION = '3.9.1'
+export const APP_VERSION = '3.10.0'
 export type SettingsSub = 'profile' | 'prefs' | 'budget' | 'accounts' | 'cats' | 'recur' | 'sync' | 'data' | 'demo' | 'about'
 export const SETTINGS_TITLES: Record<SettingsSub, string> = {
   profile: '個人檔案', prefs: '記帳預設值', budget: '每月花費上限', accounts: '帳戶與信用卡', cats: '分類與子分類', recur: '週期性支出',
@@ -35,7 +36,7 @@ function Row({ icon, color, title, detail, onClick, right }: { icon: string; col
 }
 
 export function Settings({ sub, go }: { sub?: SettingsSub; go: (sub?: SettingsSub) => void }) {
-  const { state, hidden, setHidden, expCats, syncStatus } = useStore()
+  const { state, hidden, setHidden, expCats, incCats, syncStatus } = useStore()
   const syncLabel = { off: '未登入', idle: '待同步', syncing: '同步中…', ok: '已同步', error: '同步失敗' }[syncStatus]
   if (sub) return <SubView sub={sub} back={() => go()} />
   const P = resolvePrefs(state)
@@ -56,7 +57,7 @@ export function Settings({ sub, go }: { sub?: SettingsSub; go: (sub?: SettingsSu
       <div className="set-group">
         <Row icon="✍️" color="#0A84FF" title="記帳預設值" detail={pay} onClick={() => go('prefs')} />
         <Row icon="🎯" color="#34C759" title="每月花費上限" detail={limits ? `${limits} 個分類` : '未設定'} onClick={() => go('budget')} />
-        <Row icon="🗂️" color="#FF9F0A" title="分類與子分類" detail={`${expCats.length} 類`} onClick={() => go('cats')} />
+        <Row icon="🗂️" color="#FF9F0A" title="分類與子分類" detail={`支出 ${expCats.length}・收入 ${incCats.length}`} onClick={() => go('cats')} />
         <Row icon="🔁" color="#FF9F0A" title="週期性支出" detail={`${(state.recurs ?? []).length} 條規則`} onClick={() => go('recur')} />
       </div>
 
@@ -107,7 +108,7 @@ function SubView({ sub, back }: { sub: SettingsSub; back: () => void }) {
         </>
       )}
       {sub === 'accounts' && <AccountsSettings />}
-      {sub === 'cats' && <CatManager />}
+      {sub === 'cats' && <CatsPage />}
       {sub === 'sync' && <SyncCard />}
       {sub === 'data' && <TemplateCard />}
       {sub === 'data' && <DataCard />}
@@ -199,6 +200,17 @@ function About() {
         ))}
       </div>
       <p className="set-foot">隱私：所有資料只存在你這台裝置的瀏覽器，不會上傳到任何伺服器。</p>
+    </>
+  )
+}
+
+/** 分類與子分類：支出／收入切換 */
+function CatsPage() {
+  const [kind, setKind] = useState<'expense' | 'income'>('expense')
+  return (
+    <>
+      <div className="cats-kind"><Segmented value={kind} onChange={setKind} options={[{ value: 'expense', label: '支出分類' }, { value: 'income', label: '收入分類' }]} /></div>
+      {kind === 'expense' ? <CatManager /> : <IncomeCatManager />}
     </>
   )
 }

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import type { Account, CatDef, PersonGroup, RecvKind, Tx } from '../types'
-import { INCOME_CATEGORIES, PERSON_GROUPS, TRANSFER_CATEGORIES, isFx } from '../types'
+import { PERSON_GROUPS, TRANSFER_CATEGORIES, isFx } from '../types'
 import { useStore } from '../store'
 import { budgetAlert, cashWallet, defaultIncomeTo, defaultPayId, defaultSubFor, knownPeople, money, projectList, quickPickOf, resolvePrefs, todayStr } from '../logic'
 import { Segmented, Sheet } from './ui'
@@ -91,7 +91,7 @@ export function TxEditor({ open, onClose, editing, initialDate }: { open: boolea
 }
 
 function TxEditorInner({ onClose, editing, initialDate }: { onClose: () => void; editing?: Tx; initialDate?: string }) {
-  const { state, addTx, updateTx, deleteTx, flash, hidden, expCats: allCats, pickCats: expCats, addCustomCat, addCustomSub, setPrefs, addRecur, runRecur, setPersonGroup } = useStore()
+  const { state, addTx, updateTx, deleteTx, flash, hidden, expCats: allCats, pickCats: expCats, incCats, incPickCats, addCustomCat, addCustomSub, setPrefs, addRecur, runRecur, setPersonGroup } = useStore()
   const P = useMemo(() => resolvePrefs(state), [state])
   const accs = state.accounts
   const cards = accs.filter((a) => a.kind === 'card')
@@ -507,8 +507,8 @@ function TxEditorInner({ onClose, editing, initialDate }: { onClose: () => void;
         <>
           <AccountSelect label="入帳帳戶" value={toId} onChange={setToId} groups={[G.banks, G.wallets, G.fx]} hidden={hidden} />
           <div className="section-label">類別</div>
-          {catGrid(INCOME_CATEGORIES, incomeCat, setIncomeCat)}
-          <SubSelect def={INCOME_CATEGORIES.find((c) => c.key === incomeCat)} value={sub} onChange={setSub} />
+          {catGrid(incPickCats, incomeCat, setIncomeCat)}
+          <SubSelect def={incPickCats.find((c) => c.key === incomeCat) ?? incCats.find((c) => c.key === incomeCat)} value={sub} onChange={setSub} />
         </>
       )}
 

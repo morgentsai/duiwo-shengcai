@@ -155,6 +155,8 @@ export interface AppState {
   catExtra?: { cats?: { key: string; emoji?: string }[]; subs?: Record<string, string[]> }
   /** 使用者編輯過分類後的完整支出分類清單（順序、名稱、圖示、隱藏）；沒有時用內建＋catExtra */
   catList?: CatDef[]
+  /** 收入分類（使用者編輯後才有；沒有時用內建 INCOME_CATEGORIES） */
+  incomeCatList?: CatDef[]
   /** 改名／合併紀錄：`舊分類|舊子分類` 或 `舊分類|*` → `新分類|新子分類`（匯入舊資料時用） */
   catAlias?: Record<string, string>
   /** 分類資料版本：2＝已是 10 分類，之後不再套用舊名稱對照 */

@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { ReactNode } from 'react'
 import type { Account, AppState, BudgetCfg, EntryPrefs, Grp, Holding, JarEntry, PersonGroup, Profile, Recur, Tx } from './types'
 import { setCustomCats, visibleCats } from './types'
+import { incomeCatsOf } from './incomeCats'
 import { addCat as addCatOp, addSub as addSubOp, catsOf, deleteCat, deleteSub } from './catops'
 import type { OpResult } from './catops'
 import { applyFull, dueRecurDates, migrate, thisMonth, todayStr, uid, upsertSnapshot, validState } from './logic'
@@ -83,7 +84,9 @@ function useStoreValue() {
   }, [state])
   const expCats = useMemo(() => catsOf(state), [state.catExtra, state.catList]) // eslint-disable-line react-hooks/exhaustive-deps
   const pickCats = useMemo(() => visibleCats(expCats), [expCats])
-  setCustomCats(expCats)
+  const incCats = useMemo(() => incomeCatsOf(state), [state.incomeCatList]) // eslint-disable-line react-hooks/exhaustive-deps
+  const incPickCats = useMemo(() => visibleCats(incCats), [incCats])
+  setCustomCats([...expCats, ...incCats.filter((c) => !expCats.some((e) => e.key === c.key))])
   useEffect(() => {
     localStorage.setItem(LS_HIDE, hidden ? '1' : '0')
   }, [hidden])
@@ -590,7 +593,7 @@ function useStoreValue() {
   return {
     state, hidden, setHidden, toast, flash,
     addTx, updateTx, deleteTx, runFlow, resetFlow,
-    upsertAccount, moveAccount, deleteAccount, cardStatement, upsertHolding, deleteHolding, setBudget, setBudgetCfg, setProfile, setGroup, setPrefs, addCustomCat, addCustomSub, removeCustomCat, removeCustomSub, expCats, pickCats, catOp, catEdit,
+    upsertAccount, moveAccount, deleteAccount, cardStatement, upsertHolding, deleteHolding, setBudget, setBudgetCfg, setProfile, setGroup, setPrefs, addCustomCat, addCustomSub, removeCustomCat, removeCustomSub, expCats, pickCats, incCats, incPickCats, catOp, catEdit,
     clearDemo, loadDemo, importState, importTxs, addTxs, deleteGroup, autopay, collect, collectFrom, setPersonGroup, addJar, deleteJar, moveJar,
     addRecur, removeRecur, runRecur,
     userEmail, syncStatus, syncError, lastSynced, signIn, signOut, syncNow,

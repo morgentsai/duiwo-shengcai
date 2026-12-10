@@ -380,3 +380,5 @@ button.owed-row { width: 100%; background: none; border-left: 0; border-right: 0
 .proj-row > input { flex: 1; min-width: 0; }
 .proj-pick { position: relative; flex: none; display: inline-flex; align-items: center; padding: 0 14px; border-radius: 10px; background: #FFF1CC; color: #8A6420; font-weight: 700; font-size: 14.5px; border: 1px solid #E9C77A; cursor: pointer; white-space: nowrap; }
 .proj-pick select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
+.cats-kind { margin: 0 0 12px; }
+.sub-edit { padding: 4px 12px 12px; display: flex; flex-direction: column; gap: 8px; }

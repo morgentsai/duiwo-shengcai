@@ -56,7 +56,7 @@ export function parseTemplate(text: string, s: AppState, expCats: CatDef[]): { h
 
   const accByName = (n: string) => s.accounts.find((a) => a.name.trim() === n.trim())
   const expKeys = new Set(expCats.map((c) => c.key))
-  const incKeys = new Set(INCOME_CATEGORIES.map((c) => c.key))
+  const incKeys = new Set((s.incomeCatList?.length ? s.incomeCatList : INCOME_CATEGORIES).map((c) => c.key))
   const rows: TemplateRow[] = []
 
   table.slice(1).forEach((r, i) => {

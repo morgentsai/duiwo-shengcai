@@ -726,7 +726,7 @@ export function resolvePrefs(s: AppState): EntryPrefs {
   const payId = pick([p.payId, primary[0], cash?.id], spendable)
   const fav = (p.favAccounts ?? primary).filter((id) => has(id, spendable))
   const category = p.category && expenseCats(s.catExtra, s.catList).some((c) => c.key === p.category) ? p.category : '餐飲食品'
-  const incDef = INCOME_CATEGORIES.find((c) => c.key === p.incomeCat)
+  const incDef = (s.incomeCatList?.length ? s.incomeCatList : INCOME_CATEGORIES).find((c) => c.key === p.incomeCat)
   const incomeOk = (a: Account) => isBank(a) || isCash(a)
   const qp = (p.quickPicks ?? QUICK_PICKS.map((q) => quickKey(q.cat, q.sub))).filter((k) => typeof k === 'string' && k.includes('|'))
   return {
@@ -743,7 +743,7 @@ export function resolvePrefs(s: AppState): EntryPrefs {
     withdrawFrom: pick([p.withdrawFrom, 'richart'], isBank),
     withdrawTo: pick([p.withdrawTo, cash?.id], isCash),
     incomeTo: pick([p.incomeTo, 'mega'], incomeOk),
-    incomeCat: incDef?.key ?? '公司薪資',
+    incomeCat: incDef?.key ?? (s.incomeCatList?.[0]?.key ?? '公司薪資'),
     incomeSub: incDef && p.incomeSub && incDef.subs.includes(p.incomeSub) ? p.incomeSub : '',
     rememberLastIncome: !!p.rememberLastIncome,
     lastIncomeTo: has(p.lastIncomeTo, incomeOk) ? p.lastIncomeTo! : '',

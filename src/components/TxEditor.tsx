@@ -647,7 +647,14 @@ function TxEditorInner({ onClose, editing, initialDate }: { onClose: () => void;
 
 /** 證券交易／收回代墊：顯示明細，可刪除（會自動回補） */
 function TxDetail({ t, onClose }: { t: Tx; onClose: () => void }) {
-  const { state, deleteTx, flash, hidden } = useStore()
+  const { state, deleteTx, updateTx, flash, hidden } = useStore()
+  // 收回代墊／不收回：可以改日期、入帳帳戶、備註；金額由沖銷的待收款決定，不能直接改
+  const editable = !t.trade
+  const [editingMode, setEditingMode] = useState(false)
+  const [eDate, setEDate] = useState(t.date)
+  const [eTo, setETo] = useState(t.toId ?? '')
+  const [eNote, setENote] = useState(t.note ?? '')
+  const inAccs = state.accounts.filter((a) => a.kind === 'bank' || a.kind === 'cash')
   const tr = t.trade
   const broker = tr ? state.accounts.find((a) => a.id === tr.brokerId) : undefined
   const to = state.accounts.find((a) => a.id === t.toId)
@@ -670,25 +677,57 @@ function TxDetail({ t, onClose }: { t: Tx; onClose: () => void }) {
       onClose={onClose}
       title={tr ? '證券交易' : t.tag === 'forgive' ? '不收回' : t.category ?? '收回代墊'}
       footer={
-        <button
-          className="btn danger ghost grow"
-          style={{ width: '100%' }}
-          onClick={() => {
-            deleteTx(t.id)
-            flash('已刪除並回補')
-            onClose()
-          }}
-        >
-          刪除這筆
-        </button>
+        editingMode ? (
+          <div className="sheet-actions">
+            <button className="btn ghost" onClick={() => setEditingMode(false)}>取消</button>
+            <button
+              className="btn primary grow"
+              disabled={!eDate || (t.tag !== 'forgive' && !eTo)}
+              onClick={() => {
+                const next: Tx = { ...t, date: eDate, note: eNote.trim() || undefined }
+                if (t.tag !== 'forgive') next.toId = eTo
+                updateTx(t.id, next)
+                flash('已更新')
+                onClose()
+              }}
+            >儲存變更</button>
+          </div>
+        ) : (
+          <div className="sheet-actions">
+            <button className="btn danger ghost" onClick={() => { deleteTx(t.id); flash('已刪除並回補'); onClose() }}>刪除這筆</button>
+            {editable && <button className="btn primary grow" onClick={() => setEditingMode(true)}>編輯</button>}
+          </div>
+        )
       }
     >
+      {editingMode ? (
+        <div className="detail-edit">
+          {t.tag !== 'forgive' && (
+            <AccountSelect value={eTo} onChange={setETo} groups={[['銀行與現金', inAccs]]} label="入帳帳戶" />
+          )}
+          <div className="field">
+            <span className="field-label">日期</span>
+            <div className="date-step">
+              <label className="date-pill">
+                <span className="date-pill-text">{zhDate(eDate)}<span className="muted"> 週{zhWeek(eDate)}</span></span>
+                <input type="date" value={eDate} onChange={(e) => e.target.value && setEDate(e.target.value)} aria-label="日期" />
+              </label>
+            </div>
+          </div>
+          <label className="field">
+            <span className="field-label">備註（選填）</span>
+            <input value={eNote} maxLength={60} onChange={(e) => setENote(e.target.value)} placeholder="例如：Rita 還代墊款" />
+          </label>
+          <p className="muted tiny">金額 {money(t.amount, hidden)} 由沖銷的待收款決定，不能直接改。要改金額，請刪除這筆（待收款會回到未收回），再重新收回。</p>
+        </div>
+      ) : (<>
       <div className="kv-list">
         {rows.map(([k, v]) => (
           <div key={k} className="row-split"><span className="muted small">{k}</span><span className="num">{v}</span></div>
         ))}
       </div>
       {t.note && <p className="hint">{t.note}</p>}
+      </>)}
     </Sheet>
   )
 }

@@ -382,3 +382,6 @@ button.owed-row { width: 100%; background: none; border-left: 0; border-right: 0
 .proj-pick select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
 .cats-kind { margin: 0 0 12px; }
 .sub-edit { padding: 4px 12px 12px; display: flex; flex-direction: column; gap: 8px; }
+.sheet-actions { display: flex; gap: 10px; width: 100%; }
+.sheet-actions .grow { flex: 1; }
+.detail-edit { display: flex; flex-direction: column; gap: 12px; }

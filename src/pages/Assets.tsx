@@ -61,8 +61,8 @@ export function Assets() {
       </section>
 
       <JarsCard />
-      <OwedCard />
       <WishCard />
+      <OwedCard />
 
       <Segmented<Sec>
         value={sec}

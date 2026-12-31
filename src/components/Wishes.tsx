@@ -21,7 +21,7 @@ export function WishCard() {
   const add = () => setEdit({ id: uid(), name: '', emoji: '🎁', price: 0, jarId: state.jars?.[0]?.id })
 
   return (
-    <section className="card" id="wish-card">
+    <section className="card half" id="wish-card">
       <div className="card-head">
         <h2>夢想購物清單</h2>
         <span className="wish-head">

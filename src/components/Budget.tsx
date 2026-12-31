@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import type { Bucket, BudgetCfg, Tx } from '../types'
-import { BUCKETS, BUCKET_META, DEFAULT_PCT, catMeta } from '../types'
+import { BUCKETS, BUCKET_META, DEFAULT_BUCKET_META, DEFAULT_PCT, catMeta } from '../types'
 import { useStore } from '../store'
 import { bucketOf, bucketPct, bucketStatus, budgetLimits, budgetStatus, incomeEstimate, isSavingAcc, lastDayOfMonth, money, monthLabel, myAmount, quickKey, shiftMonth, thisMonth } from '../logic'
 import type { BudgetLevel } from '../logic'
@@ -243,6 +243,47 @@ export function BucketPctSettings() {
   )
 }
 
+/** 設定：7 格的名稱與圖示（留空＝用預設） */
+export function BucketNameSettings() {
+  const { state, setBudgetCfg, flash } = useStore()
+  const cfg: BudgetCfg = state.budgetCfg ?? {}
+  const now = () => Object.fromEntries(BUCKETS.map((k) => [k, { emoji: BUCKET_META[k].emoji, label: BUCKET_META[k].label }])) as Record<Bucket, { emoji: string; label: string }>
+  const [draft, setDraft] = useState(now)
+  const labels = BUCKETS.map((k) => draft[k].label.trim() || DEFAULT_BUCKET_META[k].label)
+  const dup = labels.find((l, i) => labels.indexOf(l) !== i)
+  const save = () => {
+    const names: NonNullable<BudgetCfg['names']> = {}
+    for (const k of BUCKETS) {
+      const d = DEFAULT_BUCKET_META[k], label = draft[k].label.trim(), emoji = draft[k].emoji.trim()
+      const n = { ...(label && label !== d.label ? { label } : {}), ...(emoji && emoji !== d.emoji ? { emoji } : {}) }
+      if (Object.keys(n).length) names[k] = n
+    }
+    setBudgetCfg({ ...cfg, names })
+    setDraft(Object.fromEntries(BUCKETS.map((k, i) => [k, { emoji: draft[k].emoji.trim() || DEFAULT_BUCKET_META[k].emoji, label: labels[i] }])) as typeof draft)
+    flash('已儲存七格名稱')
+  }
+  const edit = (k: Bucket, p: { emoji?: string; label?: string }) => setDraft({ ...draft, [k]: { ...draft[k], ...p } })
+  return (
+    <section className="card prefs-card" id="bucket-names">
+      <div className="card-head"><h2>七格名稱</h2></div>
+      <p className="muted small">左邊是圖示，右邊是名稱。只換顯示的名字，歸類、比例和紀錄都不會變。</p>
+      <div className="limit-list">
+        {BUCKETS.map((k) => (
+          <div key={k} className="limit-row">
+            <input className="bname-emoji" value={draft[k].emoji} placeholder={DEFAULT_BUCKET_META[k].emoji} maxLength={12} onChange={(e) => edit(k, { emoji: e.target.value })} aria-label={`${DEFAULT_BUCKET_META[k].label} 圖示`} />
+            <input className="bname-label" value={draft[k].label} placeholder={DEFAULT_BUCKET_META[k].label} maxLength={8} onChange={(e) => edit(k, { label: e.target.value })} aria-label={`${DEFAULT_BUCKET_META[k].label} 名稱`} />
+          </div>
+        ))}
+      </div>
+      {dup && <p className="small neg">「{dup}」重複了，請換一個名字。</p>}
+      <div className="jar-actions">
+        <button className="btn small primary" disabled={!!dup} onClick={save}>儲存名稱</button>
+        <button className="btn small ghost" onClick={() => setDraft(Object.fromEntries(BUCKETS.map((k) => [k, { emoji: DEFAULT_BUCKET_META[k].emoji, label: DEFAULT_BUCKET_META[k].label }])) as typeof draft)}>帶入預設名稱</button>
+      </div>
+    </section>
+  )
+}
+
 export function BucketSelect({ value, onChange, label }: { value: Bucket; onChange: (v: Bucket) => void; label: string }) {
   return (
     <select className="bucket-select" style={{ borderColor: BUCKET_META[value].color }} value={value} onChange={(e) => onChange(e.target.value as Bucket)} aria-label={`${label} 放在哪一格`}>
@@ -283,7 +324,7 @@ export function BucketMapSettings() {
           )
         })}
       </div>
-      <p className="muted tiny">轉進證券戶的錢固定算「投資理財」，轉進儲蓄帳戶的錢固定算「人生目標」。</p>
+      <p className="muted tiny">轉進證券戶的錢固定算「{BUCKET_META.invest.label}」，轉進儲蓄帳戶的錢固定算「{BUCKET_META.goal.label}」。</p>
     </section>
   )
 }

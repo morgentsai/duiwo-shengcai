@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { Account, AppState, BudgetCfg, EntryPrefs, Bucket, Holding, JarEntry, PersonGroup, Profile, Recur, Tx } from './types'
-import { setCustomCats, visibleCats } from './types'
+import { setBucketNames, setCustomCats, visibleCats } from './types'
 import { incomeCatsOf } from './incomeCats'
 import { addCat as addCatOp, addSub as addSubOp, catsOf, deleteCat, deleteSub } from './catops'
 import type { OpResult } from './catops'
@@ -86,6 +86,7 @@ function useStoreValue() {
   const pickCats = useMemo(() => visibleCats(expCats), [expCats])
   const incCats = useMemo(() => incomeCatsOf(state), [state.incomeCatList]) // eslint-disable-line react-hooks/exhaustive-deps
   const incPickCats = useMemo(() => visibleCats(incCats), [incCats])
+  setBucketNames(state.budgetCfg?.names)
   setCustomCats([...expCats, ...incCats.filter((c) => !expCats.some((e) => e.key === c.key))])
   useEffect(() => {
     localStorage.setItem(LS_HIDE, hidden ? '1' : '0')

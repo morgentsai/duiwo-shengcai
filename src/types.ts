@@ -212,6 +212,8 @@ export interface BudgetCfg {
   overrides?: Record<string, { cats?: Record<string, number>; total?: number }>
   /** 7 格預算的比例（%），合計 100；沒設定的用 DEFAULT_PCT */
   pct?: Record<Bucket, number>
+  /** 7 格自訂名稱與圖示；沒設定的用預設 */
+  names?: Partial<Record<Bucket, { label?: string; emoji?: string }>>
   /** 舊版（v3.10 以前）三大類預算：保留不使用 */
   groups?: { fixed?: number; variable?: number; saving?: number }
   /** 每月收入估計（未設＝近 3 個月平均薪資） */
@@ -223,7 +225,8 @@ export interface BudgetCfg {
 /** 7 格預算。invest／goal 是「存」的格子：轉入證券戶算投資、轉入儲蓄帳戶算人生目標 */
 export type Bucket = 'fixed' | 'life' | 'family' | 'invest' | 'goal' | 'growth' | 'joy'
 export const BUCKETS: Bucket[] = ['fixed', 'life', 'family', 'invest', 'goal', 'growth', 'joy']
-export const BUCKET_META: Record<Bucket, { label: string; short: string; emoji: string; color: string }> = {
+type BucketMeta = { label: string; short: string; emoji: string; color: string }
+export const DEFAULT_BUCKET_META: Record<Bucket, BucketMeta> = {
   fixed: { label: '固定開銷', short: '固定', emoji: '📌', color: '#8C7AA9' },
   life: { label: '生活開銷', short: '生活', emoji: '🍚', color: '#D9A46C' },
   family: { label: '家人與孝親', short: '家人', emoji: '🧧', color: '#C98A7E' },
@@ -231,6 +234,14 @@ export const BUCKET_META: Record<Bucket, { label: string; short: string; emoji: 
   goal: { label: '人生目標', short: '目標', emoji: '🏔️', color: '#6E9FA8' },
   growth: { label: '個人成長', short: '成長', emoji: '🌱', color: '#A9B665' },
   joy: { label: '快樂小金庫', short: '快樂', emoji: '🎈', color: '#E3B94F' },
+}
+/** 目前顯示用的名稱與圖示（預設＋使用者自訂），由 store 更新 */
+export let BUCKET_META = DEFAULT_BUCKET_META
+export function setBucketNames(names?: BudgetCfg['names']) {
+  BUCKET_META = Object.fromEntries(BUCKETS.map((k) => {
+    const d = DEFAULT_BUCKET_META[k], n = names?.[k]
+    return [k, { ...d, emoji: n?.emoji || d.emoji, label: n?.label || d.label, short: n?.label || d.short }]
+  })) as Record<Bucket, BucketMeta>
 }
 export const SAVE_BUCKETS: Bucket[] = ['invest', 'goal']
 export const DEFAULT_PCT: Record<Bucket, number> = { fixed: 30, life: 20, family: 10, invest: 20, goal: 10, growth: 5, joy: 5 }

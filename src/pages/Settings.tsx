@@ -5,8 +5,7 @@ import type { Account, AccountKind } from '../types'
 import { useStore } from '../store'
 import { fmtTaipei, money, resolvePrefs, uid } from '../logic'
 import { EntryPrefsCard } from '../components/EntryPrefs'
-import { BudgetSettings } from '../components/Budget'
-import { AllocationSettings } from '../components/Allocation'
+import { BucketMapSettings, BucketPctSettings, BudgetSettings } from '../components/Budget'
 import { DataCard, DemoCard, SyncCard, TemplateCard } from '../components/SettingsCards'
 import { AccountEditor } from './Assets'
 import { CatManager } from '../components/CatEditor'
@@ -15,10 +14,10 @@ import { BankBadge, Segmented } from '../components/ui'
 import { Avatar, ProfileCard, useProfile } from '../components/Profile'
 import { IconChevron, IconChevronL, IconStar } from '../components/icons'
 
-export const APP_VERSION = '3.10.1'
+export const APP_VERSION = '3.11.0'
 export type SettingsSub = 'profile' | 'prefs' | 'budget' | 'accounts' | 'cats' | 'recur' | 'sync' | 'data' | 'demo' | 'about'
 export const SETTINGS_TITLES: Record<SettingsSub, string> = {
-  profile: '個人檔案', prefs: '記帳預設值', budget: '每月花費上限', accounts: '帳戶與信用卡', cats: '分類與子分類', recur: '週期性支出',
+  profile: '個人檔案', prefs: '記帳預設值', budget: '預算與歸類', accounts: '帳戶與信用卡', cats: '分類與子分類', recur: '週期性支出',
   sync: '雲端同步', data: '資料匯入／匯出', demo: '示範資料', about: 'App 資訊',
 }
 const COLORS = ['#0A84FF', '#34C759', '#FF9F0A', '#FF3B30', '#BF5AF2', '#5E5CE6', '#30B0C7', '#A2845E', '#8E8E93']
@@ -56,7 +55,7 @@ export function Settings({ sub, go }: { sub?: SettingsSub; go: (sub?: SettingsSu
       <div className="set-group-h">記帳</div>
       <div className="set-group">
         <Row icon="✍️" color="#0A84FF" title="記帳預設值" detail={pay} onClick={() => go('prefs')} />
-        <Row icon="🎯" color="#34C759" title="每月花費上限" detail={limits ? `${limits} 個分類` : '未設定'} onClick={() => go('budget')} />
+        <Row icon="🎯" color="#34C759" title="預算與歸類" detail={limits ? `七格・${limits} 個上限` : '七格'} onClick={() => go('budget')} />
         <Row icon="🗂️" color="#FF9F0A" title="分類與子分類" detail={`支出 ${expCats.length}・收入 ${incCats.length}`} onClick={() => go('cats')} />
         <Row icon="🔁" color="#FF9F0A" title="週期性支出" detail={`${(state.recurs ?? []).length} 條規則`} onClick={() => go('recur')} />
       </div>
@@ -102,8 +101,10 @@ function SubView({ sub, back }: { sub: SettingsSub; back: () => void }) {
       {sub === 'recur' && <RecurSettings />}
       {sub === 'budget' && (
         <>
+          <BucketPctSettings />
+          <BucketMapSettings />
+          <h3 className="set-group-h">各分類花費上限（選填）</h3>
           <BudgetSettings standalone />
-          <AllocationSettings />
           <a className="set-link" href="#analytics">看本月花費進度（分析頁）›</a>
         </>
       )}

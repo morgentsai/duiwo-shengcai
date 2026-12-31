@@ -1,6 +1,6 @@
-import type { Account, AppState, BudgetCfg, Grp, EntryMode, EntryPrefs, Holding, InvSnapshot, PersonGroup, Receivable, Tx, Recur, RecurFreq } from './types'
+import type { Account, AppState, BudgetCfg, Bucket, EntryMode, EntryPrefs, Holding, InvSnapshot, PersonGroup, Receivable, Tx, Recur, RecurFreq } from './types'
 import { migrateCats } from './catmigrate'
-import { DEFAULT_FIXED, DEFAULT_SAVING_TARGET, INCOME_CATEGORIES, QUICK_PICKS, catMeta, expenseCats, isFx } from './types'
+import { BUCKETS, DEFAULT_BUCKETS, DEFAULT_PCT, SAVE_BUCKETS, INCOME_CATEGORIES, QUICK_PICKS, catMeta, expenseCats, isFx } from './types'
 
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4)
 
@@ -494,13 +494,13 @@ export function cashDateOf(t: Tx, accounts: Account[]): string {
 
 export const daysBetween = (a: string, b: string) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86400000) + 1
 
-export interface Bucket { key: string; label: string; expense: number; income: number; invest: number }
+export interface TimeSlot { key: string; label: string; expense: number; income: number; invest: number }
 export interface PairRow { from: string; to: string; amount: number; count: number }
 
 /** 任意區間統計：支出（只算自己的份額，可切刷卡日／扣款日）、收入、轉帳（另計，不算收支） */
 export function rangeStats(s: AppState, start: string, end: string, mode: StatMode = 'spend') {
   const byDay = daysBetween(start, end) <= 62
-  const buckets = new Map<string, Bucket>()
+  const buckets = new Map<string, TimeSlot>()
   // 先建立完整的時間軸
   if (byDay) {
     for (let i = 0, d = start; d <= end && i < 400; i++) {
@@ -512,13 +512,13 @@ export function rangeStats(s: AppState, start: string, end: string, mode: StatMo
     for (let m = monthOf(start), i = 0; m <= monthOf(end) && i < 120; m = shiftMonth(m, 1), i++)
       buckets.set(m, { key: m, label: `${Number(m.slice(5))}月`, expense: 0, income: 0, invest: 0 })
   }
-  const bucketOf = (d: string) => buckets.get(byDay ? d : monthOf(d))
+  const slotOf = (d: string) => buckets.get(byDay ? d : monthOf(d))
   const expCat: Record<string, number> = {}
   const incCat: Record<string, number> = {}
   const trCat: Record<string, number> = {}
   const pairs = new Map<string, PairRow>()
-  const grpCat: Record<Grp, Record<string, number>> = { fixed: {}, variable: {} }
-  const grp: Record<Grp, number> = { fixed: 0, variable: 0 }
+  const grpCat = Object.fromEntries(BUCKETS.map((b) => [b, {}])) as Record<Bucket, Record<string, number>>
+  const grp = Object.fromEntries(BUCKETS.map((b) => [b, 0])) as Record<Bucket, number>
   const tot = { expense: 0, income: 0, transfer: 0, invest: 0, card: 0, shared: 0, nExp: 0, nInc: 0, nTr: 0 }
   const name = (id?: string, t?: Tx) => s.accounts.find((a) => a.id === id)?.name ?? (t?.tag === 'collect' ? '朋友還款' : t?.trade ? '持股' : '—')
   for (const t of s.txs) {
@@ -532,14 +532,14 @@ export function rangeStats(s: AppState, start: string, end: string, mode: StatMo
       if (s.accounts.find((a) => a.id === t.fromId)?.kind === 'card') tot.card += amt
       const k = t.category ?? '其他'
       expCat[k] = (expCat[k] ?? 0) + amt
-      const g = groupOf(s.groupMap, k, t.sub)
+      const g = bucketOf(s.bucketMap, k, t.sub)
       grp[g] += amt
       grpCat[g][k] = (grpCat[g][k] ?? 0) + amt
-      const b = bucketOf(d)
+      const b = slotOf(d)
       if (b) b.expense += amt
     } else {
       if (t.date < start || t.date > end) continue
-      const b = bucketOf(t.date)
+      const b = slotOf(t.date)
       if (t.type === 'income') {
         tot.income += t.amount
         tot.nInc++
@@ -577,26 +577,22 @@ export function rangeStats(s: AppState, start: string, end: string, mode: StatMo
     incCats: rank(incCat),
     trCats: rank(trCat),
     pairs: [...pairs.values()].sort((a, b) => b.amount - a.amount),
-    fixed: grp.fixed,
-    variable: grp.variable,
-    groupCats: { fixed: rank(grpCat.fixed), variable: rank(grpCat.variable) },
+    /** 7 格：只含支出（存錢看 saving） */
+    buckets: grp,
+    bucketCats: Object.fromEntries(BUCKETS.map((b) => [b, rank(grpCat[b])])) as Record<Bucket, { key: string; value: number }[]>,
     saving: savingsIn(s, start, end),
   }
 }
 
-/* ---------------- 三大類：固定支出／變動支出／儲蓄 ---------------- */
-/** 一筆支出屬於固定或變動：子分類設定 > 預設固定清單 > 分類設定（`分類|*`）> 變動 */
-export function groupOf(map: Record<string, Grp> | undefined, cat?: string, sub?: string): Grp {
+/* ---------------- 7 格預算 ---------------- */
+/** 一筆支出屬於哪一格：自己設的子分類 > 預設子分類 > 自己設的整個分類 > 預設分類 > 生活開銷 */
+export function bucketOf(map: Record<string, Bucket> | undefined, cat?: string, sub?: string): Bucket {
   const m = map ?? {}
   const c = cat ?? '其他'
-  if (sub) {
-    const k = `${c}|${sub}`
-    if (m[k]) return m[k]
-    if (DEFAULT_FIXED.includes(k)) return 'fixed'
-  }
-  return m[`${c}|*`] ?? 'variable'
+  const k = `${c}|${sub}`
+  return (sub ? m[k] ?? DEFAULT_BUCKETS[k] : undefined) ?? m[`${c}|*`] ?? DEFAULT_BUCKETS[`${c}|*`] ?? 'life'
 }
-/** 總覽「本月概況」：固定支出、照顧與分享（變動支出）合計，以及照顧與分享最常出現的分類（依筆數） */
+/** 總覽「本月概況」：固定開銷、照顧與分享（固定以外的支出）合計，以及照顧與分享最常出現的分類（依筆數） */
 export function monthCare(s: AppState, month: string, top = 4) {
   let fixed = 0
   let care = 0
@@ -605,7 +601,7 @@ export function monthCare(s: AppState, month: string, top = 4) {
     if (t.type !== 'expense' || monthOf(t.date) !== month) continue
     const amt = myAmount(t)
     const cat = t.category ?? '其他'
-    if (groupOf(s.groupMap, cat, t.sub) === 'fixed') { fixed += amt; continue }
+    if (bucketOf(s.bucketMap, cat, t.sub) === 'fixed') { fixed += amt; continue }
     care += amt
     const row = tags.get(cat) ?? { label: cat, emoji: catMeta(cat).emoji, count: 0, amount: 0 }
     row.count++
@@ -624,68 +620,44 @@ export function savingsIn(s: AppState, start: string, end: string) {
   let deposit = 0
   let withdraw = 0
   const byAcc: Record<string, number> = {}
+  /** 淨存入拆成兩格：證券戶＝投資理財、儲蓄帳戶＝人生目標 */
+  const to = { invest: 0, goal: 0 }
+  const slot = (a?: Account) => (a?.kind === 'broker' ? 'invest' : 'goal')
   for (const t of s.txs) {
     if (t.type !== 'transfer' || t.trade || t.date < start || t.date > end) continue
     const fIn = isSavingAcc(acc(t.fromId)), tIn = isSavingAcc(acc(t.toId))
     if (tIn && !fIn) {
       deposit += t.amount
+      to[slot(acc(t.toId))] += t.amount
       const n = acc(t.toId)?.name ?? '儲蓄'
       byAcc[n] = (byAcc[n] ?? 0) + t.amount
-    } else if (fIn && !tIn) withdraw += t.amount
+    } else if (fIn && !tIn) { withdraw += t.amount; to[slot(acc(t.fromId))] -= t.amount }
   }
-  return { deposit, withdraw, net: deposit - withdraw, byAcc: Object.entries(byAcc).map(([key, value]) => ({ key, value })).sort((a, b) => b.value - a.value) }
+  return { deposit, withdraw, net: deposit - withdraw, to, byAcc: Object.entries(byAcc).map(([key, value]) => ({ key, value })).sort((a, b) => b.value - a.value) }
 }
 
 export const lastDayOfMonth = (m: string) => `${m}-${String(new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 0)).getUTCDate()).padStart(2, '0')}`
 
-/** 某月三大類預算狀態（預設依刷卡日；分帳只算自己的份額） */
-export function groupStatus(s: AppState, month: string, mode: StatMode = 'spend') {
+export const bucketPct = (s: AppState): Record<Bucket, number> => ({ ...DEFAULT_PCT, ...(s.budgetCfg?.pct ?? {}) })
+
+/** 某月 7 格預算狀態（預設依刷卡日；分帳只算自己的份額）。額度＝每月收入 × 比例。
+ *  投資／人生目標：存入越多越好；但歸到這格的支出（例如旅遊）超過額度時仍算超支。 */
+export function bucketStatus(s: AppState, month: string, mode: StatMode = 'spend') {
   const R = rangeStats(s, `${month}-01`, lastDayOfMonth(month), mode)
-  const g = s.budgetCfg?.groups ?? {}
-  const row = (key: Grp, sp: number, limit: number) => ({ key, spent: sp, limit, remain: limit - sp, ratio: limit ? sp / limit : 0, level: budgetLevel(sp, limit) })
-  const target = g.saving ?? DEFAULT_SAVING_TARGET
-  return {
-    fixed: row('fixed', R.fixed, g.fixed ?? 0),
-    variable: row('variable', R.variable, g.variable ?? 0),
-    saving: { saved: R.saving.net, deposit: R.saving.deposit, withdraw: R.saving.withdraw, target, remain: target - R.saving.net, ratio: target ? Math.max(0, R.saving.net) / target : 0 },
-    groupCats: R.groupCats,
-  }
-}
-
-/** 分類上限換算到三大類（提示用）：一個分類的上限，依近 3 個月該分類固定／變動的實際比例拆開；
- *  沒有紀錄就整筆算在分類的預設歸屬。子分類上限另外設的，不重複加。 */
-export function groupLimitHints(s: AppState, month: string) {
-  const L = budgetLimits(s, month)
-  const h: Record<Grp, number> = { fixed: 0, variable: 0 }
-  const share: Record<string, { fixed: number; variable: number }> = {}
-  for (let i = 1; i <= 3; i++) {
-    const m = shiftMonth(month, -i)
-    const R = rangeStats(s, `${m}-01`, lastDayOfMonth(m))
-    for (const g of ['fixed', 'variable'] as Grp[]) for (const r of R.groupCats[g]) (share[r.key] ??= { fixed: 0, variable: 0 })[g] += r.value
-  }
-  for (const [c, v] of Object.entries(L.cats)) {
-    const sh = share[c]
-    const tot = sh ? sh.fixed + sh.variable : 0
-    if (!tot) { h[groupOf(s.groupMap, c)] += v; continue }
-    const f = Math.round((v * sh.fixed) / tot)
-    h.fixed += f
-    h.variable += v - f
-  }
-  return h
-}
-
-/** 近 3 個完整月份的平均實際花費（固定／變動），規劃預算用 */
-export function groupAverages(s: AppState, n = 3) {
-  const cur = thisMonth()
-  const out: Record<Grp, number> & { saving: number } = { fixed: 0, variable: 0, saving: 0 }
-  for (let i = 1; i <= n; i++) {
-    const m = shiftMonth(cur, -i)
-    const R = rangeStats(s, `${m}-01`, lastDayOfMonth(m))
-    out.fixed += R.fixed / n
-    out.variable += R.variable / n
-    out.saving += R.saving.net / n
-  }
-  return { fixed: Math.round(out.fixed), variable: Math.round(out.variable), saving: Math.round(out.saving) }
+  const income = incomeEstimate(s).value
+  const pct = bucketPct(s)
+  const rows = BUCKETS.map((key) => {
+    const save = SAVE_BUCKETS.includes(key)
+    const spent = R.buckets[key]
+    const saved = key === 'invest' || key === 'goal' ? R.saving.to[key] : 0
+    const used = spent + saved
+    const limit = Math.round((income * pct[key]) / 100)
+    const over = save && spent > limit
+    const remain = limit - (over ? spent : used)
+    const level: BudgetLevel = save ? (over && limit ? 'over' : 'ok') : budgetLevel(spent, limit)
+    return { key, pct: pct[key], save, spent, saved, used, limit, remain, ratio: limit ? Math.max(0, over ? spent : used) / limit : 0, level, done: save && !over && limit > 0 && used >= limit }
+  })
+  return { income, rows }
 }
 
 /** 每月收入估計：手動設定 > 近 3 個完整月份平均薪資（公司薪資、不含獎金子分類）> 近 3 個月平均總收入 */

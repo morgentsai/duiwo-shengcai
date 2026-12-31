@@ -1,5 +1,5 @@
 import type { Account, AppState, Holding, InvSnapshot, Tx } from './types'
-import { applyTrade, brokerStats, cardStatements, groupStatus, shiftMonth, thisMonth, todayStr, upsertSnapshot } from './logic'
+import { applyTrade, brokerStats, cardStatements, shiftMonth, thisMonth, todayStr, upsertSnapshot } from './logic'
 
 export const BASE_ACCOUNTS: Account[] = [
   { id: 'mega', name: '兆豐銀行', kind: 'bank', tag: '薪資帳戶', balance: 0, color: '#C8102E' },
@@ -97,7 +97,7 @@ export function buildDemo(): AppState {
     const isCur = i === 0
     const lastDay = isCur ? todayDay : days
     if (5 <= lastDay) txs.push({ id: id(), type: 'income', date: d(5), amount: 68000, category: '公司薪資', toId: 'mega', note: `${mo} 月薪資` })
-    // 固定支出（三大類示範）：房租水電、保險費、孝親；另外每月存 5,000 到儲蓄帳戶
+    // 固定開銷（7 格示範）：房租水電、保險費、孝親；另外每月存 5,000 到儲蓄帳戶
     if (1 <= lastDay) txs.push({ id: id(), type: 'expense', date: d(1), amount: 12000, category: '居家生活', sub: '房租水電', fromId: 'mega', note: '房租' })
     if (mo % 2 === 0 && 18 <= lastDay) txs.push({ id: id(), type: 'expense', date: d(18), amount: 860 + (mo % 4) * 120, category: '居家生活', sub: '房租水電', fromId: 'mega', note: '電費（兩個月）' })
     if (15 <= lastDay) txs.push({ id: id(), type: 'expense', date: d(15), amount: 2350, category: '醫療保健', sub: '保險費', fromId: 'c-cube', note: '醫療＋意外險' })
@@ -243,11 +243,6 @@ export function buildDemo(): AppState {
     subs: { '餐飲食品|飲料': roundUp((txs.filter((t) => t.type === 'expense' && t.date.startsWith(cur) && t.sub === '飲料').reduce((x, t) => x + t.amount, 0)) * 0.9) },
     overrides: { [cur]: { cats: { 旅遊: 6000 } } },
   }
-  // 三大類預算：固定支出依上月實際、變動支出讓本月接近黃燈；儲蓄目標 20,000（ETF 15,000＋存錢 5,000）
-  const prev = shiftMonth(cur, -1)
-  const lastFixed = groupStatus(state, prev).fixed.spent
-  const nowVar = groupStatus(state, cur).variable.spent
-  state.budgetCfg.groups = { fixed: Math.ceil((lastFixed * 1.25) / 500) * 500, variable: Math.max(8000, Math.ceil((nowVar * 1.18) / 1000) * 1000), saving: 20000 }
   // 住宿分帳的待收對應到實際交易 id
   const stay = txs.find((t) => t.note?.startsWith('民宿一晚'))
   if (stay) { stay.id = 'demo-stay' }

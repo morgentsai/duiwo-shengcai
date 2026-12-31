@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import type { Account, Tx } from '../types'
 import { useStore } from '../store'
-import { GroupCard } from '../components/Budget'
+import { BucketCard } from '../components/Budget'
 import { useState } from 'react'
 import { cashWallet, cashWithdrawn, dueCards, money, etfInvested, monthCare, monthLabel, thisMonth, totals } from '../logic'
 import { Money, Progress } from '../components/ui'
@@ -277,7 +277,7 @@ export function Overview({ goTab, onOpenTx }: { onOpenTx: (t: Tx) => void; goTab
             ) : <div className="muted small">這個月還沒有照顧與分享的紀錄</div>}
           </div>
           <div className="row-split care-fixed">
-            <span className="muted small">📌 固定支出</span>
+            <span className="muted small">📌 固定開銷</span>
             <Money v={care.fixed} className="muted small" />
           </div>
           <div className="month-cash">
@@ -293,7 +293,7 @@ export function Overview({ goTab, onOpenTx }: { onOpenTx: (t: Tx) => void; goTab
           </div>
         </section>
 
-      <GroupCard onOpenTx={onOpenTx} />
+      <BucketCard onOpenTx={onOpenTx} />
 
       {collectOpen && <CollectSheet onClose={() => setCollectOpen(false)} />}
 

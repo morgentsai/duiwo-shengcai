@@ -1,10 +1,10 @@
-import type { AppState, CatDef, Grp, Tx } from './types'
-import { CATEGORIES, CUSTOM_COLOR_LIST, DEFAULT_FIXED, QUICK_PICKS, expenseCats } from './types'
+import type { AppState, CatDef, Bucket, Tx } from './types'
+import { CATEGORIES, CUSTOM_COLOR_LIST, DEFAULT_BUCKETS, QUICK_PICKS, expenseCats } from './types'
 
 /**
  * 分類編輯（改名、搬移、合併、刪除、隱藏、排序）。
  * 紀錄是用「名稱」連結分類，所以每個動作都在同一次更新裡，把所有用到這個名稱的地方一起改：
- * 交易、分類上限、子分類上限、單月覆寫、記帳預設值、常用項目、三大類歸屬、分類清單；
+ * 交易、分類上限、子分類上限、單月覆寫、記帳預設值、常用項目、7 格歸類、分類清單；
  * 另外寫一筆 alias（舊名 → 新名），之後匯入 AndroMoney 舊資料仍會對到新名稱。
  */
 
@@ -51,12 +51,14 @@ const sumInto = (rec: Record<string, number>, k: string, v: number) => { rec[k] 
 /** 把 (fromCat, fromSub?) 的所有資料改成 (toCat, toSub?)；fromSub 未指定＝整個分類 */
 function rewrite(s0: AppState, fromCat: string, fromSub: string | null, toCat: string, toSub: string | null): AppState {
   const hitSub = (c?: string, sb?: string) => c === fromCat && (fromSub === null || (sb ?? '') === fromSub)
-  // 內建預設（常用項目、預設固定支出）先寫成明確設定，改名後才會跟著走
-  const defFixed = DEFAULT_FIXED.filter((k) => { const [c, sb] = k.split('|'); return hitSub(c, sb) && !s0.groupMap?.[k] })
+  // 內建預設（常用項目、預設歸類）先寫成明確設定，改名後才會跟著走
+  // 併入既有分類時不帶「整個分類」的歸類，以免蓋掉目標分類原本的格子
+  const toExists = fromCat !== toCat && catsOf(s0).some((c) => c.key === toCat)
+  const defBuckets = Object.entries(DEFAULT_BUCKETS).filter(([k]) => { const [c, sb] = k.split('|'); return !s0.bucketMap?.[k] && (sb === '*' ? c === fromCat && fromSub === null : hitSub(c, sb)) })
   const defPicks = QUICK_PICKS.map((q) => K(q.cat, q.sub))
   const s: AppState = {
     ...s0,
-    groupMap: defFixed.length ? { ...Object.fromEntries(defFixed.map((k) => [k, 'fixed' as Grp])), ...s0.groupMap } : s0.groupMap,
+    bucketMap: defBuckets.length ? { ...Object.fromEntries(defBuckets), ...s0.bucketMap } : s0.bucketMap,
     prefs: !s0.prefs?.quickPicks && defPicks.some((k) => { const [c, sb] = k.split('|'); return hitSub(c, sb) }) ? { ...(s0.prefs ?? {}), quickPicks: defPicks } as AppState['prefs'] : s0.prefs,
   }
   const nextSub = (sb?: string) => (fromSub === null ? (toSub === null ? sb : toSub || undefined) : toSub || undefined)
@@ -111,19 +113,19 @@ function rewrite(s0: AppState, fromCat: string, fromSub: string | null, toCat: s
     }
     prefs = p
   }
-  let groupMap = s.groupMap
-  if (groupMap) {
-    const g: Record<string, Grp> = {}
-    for (const [k, v] of Object.entries(groupMap)) {
+  let bucketMap = s.bucketMap
+  if (bucketMap) {
+    const g: Record<string, Bucket> = {}
+    for (const [k, v] of Object.entries(bucketMap)) {
       const [c, sb] = k.split('|')
       if (c !== fromCat) { g[k] = v; continue }
-      if (sb === '*') { if (fromSub === null) { if (!g[`${toCat}|*`]) g[`${toCat}|*`] = v } else g[k] = v; continue }
+      if (sb === '*') { if (fromSub === null) { if (!toExists) g[`${toCat}|*`] = v } else g[k] = v; continue }
       if (hitSub(c, sb)) { const ns = nextSub(sb); if (ns && !g[K(toCat, ns)]) g[K(toCat, ns)] = v }
       else g[k] = v
     }
-    groupMap = g
+    bucketMap = g
   }
-  return { ...s, txs, budgets, budgetCfg, prefs, groupMap }
+  return { ...s, txs, budgets, budgetCfg, prefs, bucketMap }
 }
 
 export type OpResult = { ok: true; state: AppState; msg: string } | { ok: false; error: string; conflict?: 'cat' | 'sub' }
@@ -167,9 +169,9 @@ export function deleteCat(s: AppState, key: string): OpResult {
   const budgets = { ...n.budgets }
   delete budgets[key]
   const subs = Object.fromEntries(Object.entries(n.budgetCfg?.subs ?? {}).filter(([k]) => !k.startsWith(`${key}|`)))
-  const groupMap = Object.fromEntries(Object.entries(n.groupMap ?? {}).filter(([k]) => !k.startsWith(`${key}|`)))
+  const bucketMap = Object.fromEntries(Object.entries(n.bucketMap ?? {}).filter(([k]) => !k.startsWith(`${key}|`)))
   const prefs = n.prefs?.quickPicks ? { ...n.prefs, quickPicks: n.prefs.quickPicks.filter((k) => !k.startsWith(`${key}|`)) } : n.prefs
-  n = { ...n, budgets, budgetCfg: n.budgetCfg ? { ...n.budgetCfg, subs } : n.budgetCfg, groupMap, prefs }
+  n = { ...n, budgets, budgetCfg: n.budgetCfg ? { ...n.budgetCfg, subs } : n.budgetCfg, bucketMap, prefs }
   return { ok: true, state: n, msg: `已刪除「${key}」` }
 }
 
@@ -248,10 +250,10 @@ export function deleteSub(s: AppState, cat: string, sub: string): OpResult {
   let n = withList(s, (l) => l.map((x) => (x.key === cat ? { ...x, subs: x.subs.filter((y) => y !== sub), hiddenSubs: x.hiddenSubs?.filter((y) => y !== sub) } : x)))
   const subs = { ...(n.budgetCfg?.subs ?? {}) }
   delete subs[K(cat, sub)]
-  const groupMap = { ...(n.groupMap ?? {}) }
-  delete groupMap[K(cat, sub)]
+  const bucketMap = { ...(n.bucketMap ?? {}) }
+  delete bucketMap[K(cat, sub)]
   const prefs = n.prefs ? { ...n.prefs, quickPicks: n.prefs.quickPicks?.filter((k) => k !== K(cat, sub)), ...(n.prefs.category === cat && n.prefs.sub === sub ? { sub: '' } : {}) } : n.prefs
-  n = { ...n, budgetCfg: n.budgetCfg ? { ...n.budgetCfg, subs } : n.budgetCfg, groupMap, prefs }
+  n = { ...n, budgetCfg: n.budgetCfg ? { ...n.budgetCfg, subs } : n.budgetCfg, bucketMap, prefs }
   return { ok: true, state: n, msg: `已刪除「${sub}」` }
 }
 

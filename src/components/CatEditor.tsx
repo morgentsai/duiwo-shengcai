@@ -1,15 +1,14 @@
 import { useState } from 'react'
-import type { CatDef, Grp } from '../types'
-import { GROUP_META } from '../types'
+import type { CatDef } from '../types'
+import { BUCKET_META } from '../types'
 import { useStore } from '../store'
-import { groupOf } from '../logic'
+import { bucketOf } from '../logic'
 import { addCat, addSub, deleteCat, deleteSub, hideSub, mergeCat, moveCat, moveSub, patchCat, renameCat, reorderSub, restoreDefaults, usedCount } from '../catops'
 import type { OpResult } from '../catops'
-import { Segmented } from './ui'
+import { BucketSelect } from './Budget'
 import { IconChevron, IconChevronL } from './icons'
 
 export const EMOJIS = ['🍱', '🍜', '🧋', '☕', '🍰', '🛒', '👗', '👟', '💄', '💇', '🏠', '🧻', '💡', '🐶', '🐱', '🚌', '🚗', '🛵', '⛽', '✈️', '🚄', '📚', '💻', '📱', '🎧', '🎈', '🎬', '🎮', '🧸', '🔮', '🩺', '💊', '🛡️', '🎁', '🧧', '🙏', '👨‍👩‍👧', '👵', '🎂', '🏖️', '🧳', '🐷', '💰', '🏷️', '🧩', '⭐']
-const flip = (g: Grp): Grp => (g === 'fixed' ? 'variable' : 'fixed')
 
 /** 設定 › 分類與子分類：清單 → 單一分類編輯 */
 export function CatManager() {
@@ -29,14 +28,14 @@ export function CatManager() {
     <>
       <div className="set-group">
         {expCats.map((c) => {
-          const g = groupOf(state.groupMap, c.key)
+          const g = bucketOf(state.bucketMap, c.key)
           const n = usedCount(state, c.key)
           return (
             <button key={c.key} className={`set-row cat-row ${c.hidden ? 'is-hidden' : ''}`} onClick={() => setOpen(c.key)} aria-label={`編輯分類 ${c.key}`}>
               <span className="set-icon plain">{c.emoji}</span>
               <span className="set-title">
                 <span>{c.key}{c.custom && <span className="tag">自訂</span>}{c.hidden && <span className="tag muted-tag">已隱藏</span>}</span>
-                <span className="set-sub">{c.subs.length} 個子分類・預設{GROUP_META[g].short}・{n} 筆</span>
+                <span className="set-sub">{c.subs.length} 個子分類・{BUCKET_META[g].emoji}{BUCKET_META[g].short}・{n} 筆</span>
               </span>
               <IconChevron className="chev" size={16} />
             </button>
@@ -61,7 +60,7 @@ export function CatManager() {
 }
 
 function CatEdit({ cat, back, onRenamed, run }: { cat: CatDef; back: () => void; onRenamed: (k: string) => void; run: (f: (s: import('../types').AppState) => OpResult) => OpResult }) {
-  const { state, expCats, catEdit, setGroup, flash } = useStore()
+  const { state, expCats, catEdit, setBucket, flash } = useStore()
   const [name, setName] = useState(cat.key)
   const [emoji, setEmoji] = useState('')
   const [newSub, setNewSub] = useState('')
@@ -69,7 +68,7 @@ function CatEdit({ cat, back, onRenamed, run }: { cat: CatDef; back: () => void;
   const [del, setDel] = useState(false)
   const [delTo, setDelTo] = useState('')
   const idx = expCats.findIndex((c) => c.key === cat.key)
-  const g = groupOf(state.groupMap, cat.key)
+  const g = bucketOf(state.bucketMap, cat.key)
   const count = usedCount(state, cat.key)
   const others = expCats.filter((c) => c.key !== cat.key)
 
@@ -99,7 +98,7 @@ function CatEdit({ cat, back, onRenamed, run }: { cat: CatDef; back: () => void;
           <input value={name} maxLength={10} onChange={(e) => setName(e.target.value)} aria-label="分類名稱" />
           <button className="btn small primary" disabled={!name.trim() || name.trim() === cat.key} onClick={rename}>改名</button>
         </div>
-        <p className="muted tiny">改名會同步更新 {count} 筆紀錄、上限、記帳預設值、常用項目與三大類設定。</p>
+        <p className="muted tiny">改名會同步更新 {count} 筆紀錄、上限、記帳預設值、常用項目與七格歸類。</p>
       </div>
 
       <div className="set-group-h">圖示</div>
@@ -118,8 +117,8 @@ function CatEdit({ cat, back, onRenamed, run }: { cat: CatDef; back: () => void;
       <div className="set-group-h">設定</div>
       <div className="set-group pad">
         <div className="pref">
-          <span className="field-label">三大類預設（沒個別設定的子分類跟著這個）</span>
-          <Segmented<Grp> value={g} onChange={(v) => setGroup(`${cat.key}|*`, v)} options={[{ value: 'fixed', label: '固定支出' }, { value: 'variable', label: '照顧與分享' }]} />
+          <span className="field-label">放在哪一格預算（沒個別設定的子分類跟著這個）</span>
+          <BucketSelect value={g} onChange={(v) => setBucket(`${cat.key}|*`, v)} label={cat.key} />
         </div>
         <div className="order-row">
           <span>排序</span>
@@ -135,18 +134,18 @@ function CatEdit({ cat, back, onRenamed, run }: { cat: CatDef; back: () => void;
       <div className="set-group-h">子分類（{cat.subs.length}）</div>
       <div className="set-group">
         {cat.subs.map((sb, i) => {
-          const sg = groupOf(state.groupMap, cat.key, sb)
+          const sg = bucketOf(state.bucketMap, cat.key, sb)
           const hid = cat.hiddenSubs?.includes(sb)
           const n = usedCount(state, cat.key, sb)
           return (
             <div key={sb} className={`sub-row ${hid ? 'is-hidden' : ''}`}>
               <div className="sub-row-main">
-                <button className={`grp-badge ${sg}`} onClick={() => setGroup(`${cat.key}|${sb}`, flip(sg))} aria-label={`${sb}：${GROUP_META[sg].label}，點一下切換`}>{GROUP_META[sg].short[0]}</button>
                 <span className="sub-name">{sb}{hid && <span className="tag muted-tag">隱藏</span>}<span className="muted tiny"> {n} 筆</span></span>
                 <button className="icon-btn sm" disabled={i === 0} onClick={() => catEdit((s) => reorderSub(s, cat.key, sb, -1))} aria-label={`${sb} 上移`}>↑</button>
                 <button className="icon-btn sm" disabled={i === cat.subs.length - 1} onClick={() => catEdit((s) => reorderSub(s, cat.key, sb, 1))} aria-label={`${sb} 下移`}>↓</button>
                 <button className="btn small ghost" onClick={() => setEditSub(editSub === sb ? null : sb)} aria-expanded={editSub === sb}>{editSub === sb ? '收合' : '編輯'}</button>
               </div>
+              <div className="sub-bucket"><span className="muted tiny">預算格</span><BucketSelect value={sg} onChange={(v) => setBucket(`${cat.key}|${sb}`, v)} label={sb} /></div>
               {editSub === sb && <SubEdit cat={cat} sub={sb} count={n} hidden={!!hid} run={run} done={() => setEditSub(null)} />}
             </div>
           )

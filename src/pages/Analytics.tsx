@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import type { ExpDim, StatMode, TxKind } from '../logic'
-import type { GroupKey } from '../types'
-import { GROUP_META, catMeta } from '../types'
+import type { Bucket } from '../types'
+import { BUCKETS, BUCKET_META, catMeta } from '../types'
 import { useStore } from '../store'
 import { BudgetFull } from '../components/Budget'
 import { rankBy, monthLabel, rangeStats, netWorthHistory, projectList, shiftMonth, thisMonth, todayStr } from '../logic'
@@ -140,7 +140,7 @@ export function Analytics({ onOpenProject }: { onOpenProject: (p: string) => voi
           {showInc && <div><span className="muted small">收入 · {R.nInc} 筆</span><Money v={R.income} className="strong pos" /></div>}
           {showExp && <div><span className="muted small">{mode === 'spend' ? '支出' : '實際流出'} · {R.nExp} 筆</span><Money v={R.expense} className="strong" /></div>}
           {kind === 'all' && <div><span className="muted small">結餘</span><Money v={R.net} sign className={`strong ${R.net >= 0 ? 'pos' : 'neg'}`} /></div>}
-          {kind === 'all' && <div><span className="muted small">{GROUP_META.saving.emoji} 投資入金（儲蓄）</span><Money v={R.invest} className="strong pos" /></div>}
+          {kind === 'all' && <div><span className="muted small">🐷 投資入金（儲蓄）</span><Money v={R.invest} className="strong pos" /></div>}
           {showExp && <div><span className="muted small">其中信用卡</span><Money v={R.card} /></div>}
         </div>
         <p className="hint">
@@ -201,7 +201,6 @@ export function Analytics({ onOpenProject }: { onOpenProject: (p: string) => voi
             byGroup={byGroup}
             dim={dim}
             single={single}
-            withSaving
             onChooseGroup={setByGroup}
           />
         )}
@@ -215,13 +214,13 @@ export function Analytics({ onOpenProject }: { onOpenProject: (p: string) => voi
                   onChange={setByGroup}
                   options={[
                     { value: 'cat', label: '10 類' },
-                    { value: 'group', label: '三大類' },
+                    { value: 'group', label: '七格' },
                   ]}
                 />
               )}
             </div>
             {dim === 'cat' && byGroup === 'group'
-              ? <GroupView R={R} withSaving={false} center={single ? '本月支出' : '區間支出'} />
+              ? <GroupView R={R} center={single ? '本月支出' : '區間支出'} />
               : <Donut data={expData.cats} total={expData.total} center={single ? '本月支出' : '區間支出'} empty="這段期間沒有支出" />}
           </div>
         )}
@@ -258,44 +257,31 @@ export function Analytics({ onOpenProject }: { onOpenProject: (p: string) => voi
 }
 
 type RS = ReturnType<typeof rangeStats>
-/** 三大類圓環＋可展開到各分類的列 */
-function GroupView({ R, withSaving, center }: { R: RS; withSaving: boolean; center: string }) {
-  const [open, setOpen] = useState<GroupKey | null>(null)
-  const data: { key: GroupKey; value: number }[] = [
-    { key: 'fixed' as const, value: R.fixed },
-    { key: 'variable' as const, value: R.variable },
-    ...(withSaving ? [{ key: 'saving' as const, value: Math.max(0, R.saving.net) }] : []),
-  ].filter((d) => d.value > 0).sort((a, b) => b.value - a.value)
+/** 七格圓環＋可展開到各分類的列（只看支出；存錢進度在總覽的七格預算） */
+function GroupView({ R, center }: { R: RS; center: string }) {
+  const [open, setOpen] = useState<Bucket | null>(null)
+  const data = BUCKETS.map((key) => ({ key, value: R.buckets[key] })).filter((d) => d.value > 0).sort((a, b) => b.value - a.value)
   const total = data.reduce((x, d) => x + d.value, 0)
-  const meta = (k: string) => GROUP_META[k as GroupKey] ?? catMeta(k)
+  const meta = (k: string) => BUCKET_META[k as Bucket] ?? catMeta(k)
   return (
     <>
-      <Donut data={data} total={total} center={center} meta={meta} label={(k) => GROUP_META[k as GroupKey]?.label ?? k} empty="這段期間沒有支出" />
+      <Donut data={data} total={total} center={center} meta={meta} label={(k) => BUCKET_META[k as Bucket]?.label ?? k} empty="這段期間沒有支出" />
       <div className="grp-drill">
-        {(['fixed', 'variable', ...(withSaving ? ['saving'] : [])] as GroupKey[]).map((k) => {
-          const v = k === 'saving' ? R.saving.net : R[k]
-          const rows = k === 'saving' ? R.saving.byAcc : R.groupCats[k]
-          return (
-            <div key={k} className="grp-drill-item">
-              <button className={`total-row ${open === k ? 'on' : ''}`} onClick={() => setOpen(open === k ? null : k)} aria-expanded={open === k}>
-                <span className="total-row-top">
-                  <span><b>{GROUP_META[k].emoji} {GROUP_META[k].label}</b> - <Money v={v} /></span>
-                  <span className="num muted">{total && k !== 'saving' ? `${Math.round((v / total) * 100)}%` : k === 'saving' && total ? `${Math.round((Math.max(0, v) / total) * 100)}%` : ''}</span>
-                  <span className="muted">{open === k ? '▾' : '▸'}</span>
-                </span>
-                <span className="bar-track"><span className="bar-fill" style={{ width: `${total ? (Math.max(0, v) / total) * 100 : 0}%`, background: GROUP_META[k].color, display: 'block' }} /></span>
-              </button>
-              {open === k && (
-                <div className="grp-sub">
-                  <RankBars data={rows} color={k === 'saving' ? GROUP_META.saving.color : undefined} empty={k === 'saving' ? '這段期間沒有轉入證券戶或儲蓄帳戶' : '這段期間沒有這類支出'} />
-                  {k === 'saving' && R.saving.withdraw > 0 && <p className="muted tiny">已扣回從儲蓄／證券戶轉出的 <Money v={R.saving.withdraw} /></p>}
-                </div>
-              )}
-            </div>
-          )
-        })}
+        {data.map(({ key: k, value: v }) => (
+          <div key={k} className="grp-drill-item">
+            <button className={`total-row ${open === k ? 'on' : ''}`} onClick={() => setOpen(open === k ? null : k)} aria-expanded={open === k}>
+              <span className="total-row-top">
+                <span><b>{BUCKET_META[k].emoji} {BUCKET_META[k].label}</b> - <Money v={v} /></span>
+                <span className="num muted">{Math.round((v / total) * 100)}%</span>
+                <span className="muted">{open === k ? '▾' : '▸'}</span>
+              </span>
+              <span className="bar-track"><span className="bar-fill" style={{ width: `${(v / total) * 100}%`, background: BUCKET_META[k].color, display: 'block' }} /></span>
+            </button>
+            {open === k && <div className="grp-sub"><RankBars data={R.bucketCats[k]} empty="這段期間沒有這類支出" /></div>}
+          </div>
+        ))}
       </div>
-      <p className="muted tiny">固定／變動依「設定 → 分類與子分類」的歸類；儲蓄＝轉入證券戶（入金）或儲蓄帳戶，不算支出，買進股票不重複計算。</p>
+      <p className="muted tiny">哪一項放哪一格，可以到「設定 → 預算與歸類」調整。這裡只算支出，轉進證券戶或儲蓄帳戶的錢不算。</p>
     </>
   )
 }
@@ -343,7 +329,7 @@ const TYPE_META: Record<string, { emoji: string; label: string; color: string }>
 function TypeSplit({ income, expense, R, byGroup, dim, single, onChooseGroup }: {
   income: { cats: { key: string; value: number }[]; total: number }
   expense: { cats: { key: string; value: number }[]; total: number }
-  R: RS; byGroup: 'cat' | 'group'; dim: ExpDim; single: boolean; withSaving: boolean
+  R: RS; byGroup: 'cat' | 'group'; dim: ExpDim; single: boolean
   onChooseGroup: (v: 'cat' | 'group') => void
 }) {
   const [open, setOpen] = useState<'income' | 'expense' | null>(null)
@@ -387,12 +373,12 @@ function TypeSplit({ income, expense, R, byGroup, dim, single, onChooseGroup }: 
                       onChange={onChooseGroup}
                       options={[
                         { value: 'cat', label: '10 類' },
-                        { value: 'group', label: '三大類' },
+                        { value: 'group', label: '七格' },
                       ]}
                     />
                   )}
                   {k === 'expense' && dim === 'cat' && byGroup === 'group'
-                    ? <GroupView R={R} withSaving={false} center={single ? '本月支出' : '區間支出'} />
+                    ? <GroupView R={R} center={single ? '本月支出' : '區間支出'} />
                     : <RankBars data={d.cats} color={TYPE_META[k].color} empty={k === 'expense' ? '這段期間沒有支出' : '這段期間沒有收入'} />}
                 </div>
               )}

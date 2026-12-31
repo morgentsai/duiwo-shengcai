@@ -496,30 +496,23 @@ button.set-row:active { background: #f2f2f7; }
 .chip-x { margin-left: 4px; width: 18px; height: 18px; border-radius: 50%; background: #e5e5ea; color: var(--sub); font-size: 12px; line-height: 18px; display: inline-grid; place-items: center; }
 .icon-btn.on { color: var(--blue); background: #e6f1ff; }
 
-/* ---------- 三大類：固定／變動／儲蓄 ---------- */
+/* ---------- 七格預算 ---------- */
 .tag.save { color: #1f8a3b; background: #e7f8ec; margin-left: 6px; }
 .bbar-fill.save { background: #8fdca3; }
 .bbar-fill.save.done { background: var(--green); }
 .b-remain.save, .b-pct.save { color: var(--green-t); }
 .b-remain.save.done { color: #1f8a3b; }
-.grp-pill { font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 99px; flex: none; }
-.grp-pill.fixed, .grp-badge.fixed { color: #5E5CE6; background: #ecebff; }
-.grp-pill.variable, .grp-badge.variable { color: #b26a00; background: #fff2dc; }
-.chip .grp-badge { width: 18px; height: 18px; border-radius: 50%; font-size: 11px; font-weight: 700; line-height: 18px; display: inline-grid; place-items: center; margin-right: 5px; margin-left: -4px; }
-.chip.small.fixed { border-color: #c9c7ff; }
-.grp-set { display: flex; flex-direction: column; gap: 6px; }
-.grp-in { display: flex; flex-direction: column; gap: 2px; border: 1px solid var(--line); border-radius: 12px; padding-bottom: 6px; }
-.grp-in .limit-row { border-top: 0; }
-.grp-hint { padding: 0 12px; }
-.alloc { margin-top: 6px; border-radius: 14px; background: #f7f7fa; padding: 12px; display: flex; flex-direction: column; gap: 7px; }
-.alloc-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.alloc-inc { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
-.alloc-inc input { width: 130px; text-align: right; }
-.alloc-bar { display: flex; height: 10px; border-radius: 99px; overflow: hidden; background: #e5e5ea; }
-.alloc-bar i { display: block; height: 100%; }
-.alloc-row { display: grid; grid-template-columns: 1fr auto 44px; gap: 8px; align-items: center; }
-.alloc-row .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
-.alloc-row.neg { color: var(--red-t); }
+.bucket-inc { margin: 0 0 8px; }
+.bucket-strip { display: flex; gap: 2px; height: 10px; border-radius: 99px; overflow: hidden; margin: 2px 0 8px; }
+.bucket-strip i { flex: 0 1 0; }
+.bucket-select { flex: none; width: 146px; padding: 8px 6px; border: 1.5px solid var(--line); border-radius: 10px; background: #fff; color: var(--text); font: inherit; font-size: 14px; }
+.limit-row .pct-in { width: 64px; }
+.bmap-name { text-align: left; color: var(--text); opacity: 1; min-width: 0; }
+.bmap-diff { display: block; }
+.bmap + .bmap { border-top: 1px solid var(--line); }
+.bmap > .limit-row { border-top: 0; }
+.bmap-sub { padding-left: 24px; }
+.sub-bucket { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; }
 .grp-drill { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
 .grp-sub { padding: 4px 0 8px 10px; }
 
@@ -543,7 +536,6 @@ button.set-row:active { background: #f2f2f7; }
 .sub-row { position: relative; padding: 8px 12px 8px 14px; }
 .sub-row + .sub-row::before, .sub-row + .inline-add::before { content: ''; position: absolute; top: 0; left: 14px; right: 0; border-top: 0.5px solid var(--line); }
 .sub-row-main { display: flex; align-items: center; gap: 6px; }
-.sub-row-main .grp-badge { width: 24px; height: 24px; border-radius: 50%; font-size: 12px; font-weight: 700; display: grid; place-items: center; flex: none; }
 .sub-name { flex: 1; min-width: 0; font-size: 15px; display: flex; align-items: center; gap: 2px; }
 .sub-edit { margin: 8px 0 4px; padding: 10px; border-radius: 12px; background: #f7f7fa; display: flex; flex-direction: column; gap: 8px; }
 .del-panel { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 12px; background: #fff3f2; }

@@ -1,11 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import type { Account, AppState, BudgetCfg, EntryPrefs, Grp, Holding, JarEntry, PersonGroup, Profile, Recur, Tx } from './types'
+import type { Account, AppState, BudgetCfg, EntryPrefs, Bucket, Holding, JarEntry, PersonGroup, Profile, Recur, Tx } from './types'
 import { setCustomCats, visibleCats } from './types'
 import { incomeCatsOf } from './incomeCats'
 import { addCat as addCatOp, addSub as addSubOp, catsOf, deleteCat, deleteSub } from './catops'
 import type { OpResult } from './catops'
-import { applyFull, dueRecurDates, migrate, thisMonth, todayStr, uid, upsertSnapshot, validState } from './logic'
+import { bucketOf, applyFull, dueRecurDates, migrate, thisMonth, todayStr, uid, upsertSnapshot, validState } from './logic'
 export { validState }
 import { buildDemo, clearData } from './demo'
 import { supabase } from './supabase'
@@ -323,7 +323,7 @@ function useStoreValue() {
   )
   const deleteHolding = useCallback((id: string) => commit((s) => ({ ...s, holdings: s.holdings.filter((h) => h.id !== id) })), [commit])
 
-  /** 分類編輯：純函式算出新狀態，一次 commit（改名會同時改交易、上限、預設值、常用項目、三大類） */
+  /** 分類編輯：純函式算出新狀態，一次 commit（改名會同時改交易、上限、預設值、常用項目、7 格歸類） */
   const catOp = useCallback((f: (s: AppState) => OpResult): OpResult => {
     const r = f(stateRef.current)
     if (r.ok) commit((s) => { const r2 = f(s); return r2.ok ? r2.state : s })
@@ -338,12 +338,13 @@ function useStoreValue() {
   const setPrefs = useCallback((patch: Partial<EntryPrefs>) => commit((s) => ({ ...s, prefs: { ...(s.prefs ?? {}), ...patch } })), [commit])
   const setProfile = useCallback((patch: Partial<Profile>) => commit((s) => ({ ...s, profile: { ...(s.profile ?? {}), ...patch } })), [commit])
   const setBudgetCfg = useCallback((cfg: BudgetCfg) => commit((s) => ({ ...s, budgetCfg: cfg })), [commit])
-  /** 三大類歸屬：v＝undefined 代表改回預設 */
-  const setGroup = useCallback((key: string, v?: Grp) => commit((s) => {
-    const m = { ...(s.groupMap ?? {}) }
-    if (v) m[key] = v
-    else delete m[key]
-    return { ...s, groupMap: m }
+  /** 7 格歸類（key＝`分類|子分類` 或 `分類|*`）：選到和沒個別設定時相同的格子，就拿掉個別設定，之後會跟著整個分類走 */
+  const setBucket = useCallback((key: string, v: Bucket) => commit((s) => {
+    const m = { ...(s.bucketMap ?? {}) }
+    delete m[key]
+    const [c, sb] = key.split('|')
+    if (bucketOf(m, c, sb === '*' ? undefined : sb) !== v) m[key] = v
+    return { ...s, bucketMap: m }
   }), [commit])
   const setBudget = useCallback((cat: string, v: number) => commit((s) => ({ ...s, budgets: { ...s.budgets, [cat]: v } })), [commit])
 
@@ -593,7 +594,7 @@ function useStoreValue() {
   return {
     state, hidden, setHidden, toast, flash,
     addTx, updateTx, deleteTx, runFlow, resetFlow,
-    upsertAccount, moveAccount, deleteAccount, cardStatement, upsertHolding, deleteHolding, setBudget, setBudgetCfg, setProfile, setGroup, setPrefs, addCustomCat, addCustomSub, removeCustomCat, removeCustomSub, expCats, pickCats, incCats, incPickCats, catOp, catEdit,
+    upsertAccount, moveAccount, deleteAccount, cardStatement, upsertHolding, deleteHolding, setBudget, setBudgetCfg, setProfile, setBucket, setPrefs, addCustomCat, addCustomSub, removeCustomCat, removeCustomSub, expCats, pickCats, incCats, incPickCats, catOp, catEdit,
     clearDemo, loadDemo, importState, importTxs, addTxs, deleteGroup, autopay, collect, collectFrom, setPersonGroup, addJar, deleteJar, moveJar,
     addRecur, removeRecur, runRecur,
     userEmail, syncStatus, syncError, lastSynced, signIn, signOut, syncNow,

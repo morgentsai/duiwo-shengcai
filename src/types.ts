@@ -171,8 +171,10 @@ export interface AppState {
   prefs?: Partial<EntryPrefs>
   /** 花費上限的進階設定（選填）：總上限、子分類上限、單月覆寫。各分類每月上限仍存在 budgets */
   budgetCfg?: BudgetCfg
-  /** 三大類：子分類（`分類|子分類`）或整個分類（`分類|*`）歸到固定／變動支出；沒設定的用預設 */
-  groupMap?: Record<string, Grp>
+  /** 7 格預算：子分類（`分類|子分類`）或整個分類（`分類|*`）歸到哪一格；沒設定的用 DEFAULT_BUCKETS */
+  bucketMap?: Record<string, Bucket>
+  /** 舊版（v3.10 以前）三大類歸屬：保留不使用 */
+  groupMap?: Record<string, string>
   /** 撲滿：預留給某個目標（旅遊、想買的東西）的錢，仍在原帳戶內 */
   jars?: Jar[]
   /** 撲滿異動紀錄（存入為正、取出為負） */
@@ -208,24 +210,50 @@ export interface BudgetCfg {
   subs?: Record<string, number>
   /** 指定月份覆寫（YYYY-MM）；沒寫的欄位沿用每月預設 */
   overrides?: Record<string, { cats?: Record<string, number>; total?: number }>
-  /** 三大類預算（與分類上限各自獨立）；saving 是每月儲蓄目標（未設＝15,000） */
+  /** 7 格預算的比例（%），合計 100；沒設定的用 DEFAULT_PCT */
+  pct?: Record<Bucket, number>
+  /** 舊版（v3.10 以前）三大類預算：保留不使用 */
   groups?: { fixed?: number; variable?: number; saving?: number }
   /** 每月收入估計（未設＝近 3 個月平均薪資） */
   incomeEst?: number
-  /** 收入分配比例（%）：必要／想要／未來目標，合計 100 */
+  /** 舊版（v3.10 以前）50／30／20 比例：保留不使用 */
   ratio?: { needs: number; wants: number; savings: number }
 }
 
-export type Grp = 'fixed' | 'variable'
-export type GroupKey = Grp | 'saving'
-export const GROUP_META: Record<GroupKey, { label: string; short: string; emoji: string; color: string }> = {
-  fixed: { label: '固定支出', short: '固定', emoji: '📌', color: '#5E5CE6' },
-  variable: { label: '照顧與分享', short: '照顧', emoji: '🌷', color: '#FF9F0A' },
-  saving: { label: '儲蓄', short: '儲蓄', emoji: '🐷', color: '#34C759' },
+/** 7 格預算。invest／goal 是「存」的格子：轉入證券戶算投資、轉入儲蓄帳戶算人生目標 */
+export type Bucket = 'fixed' | 'life' | 'family' | 'invest' | 'goal' | 'growth' | 'joy'
+export const BUCKETS: Bucket[] = ['fixed', 'life', 'family', 'invest', 'goal', 'growth', 'joy']
+export const BUCKET_META: Record<Bucket, { label: string; short: string; emoji: string; color: string }> = {
+  fixed: { label: '固定開銷', short: '固定', emoji: '📌', color: '#8C7AA9' },
+  life: { label: '生活開銷', short: '生活', emoji: '🍚', color: '#D9A46C' },
+  family: { label: '家人與孝親', short: '家人', emoji: '🧧', color: '#C98A7E' },
+  invest: { label: '投資理財', short: '投資', emoji: '📈', color: '#7FA886' },
+  goal: { label: '人生目標', short: '目標', emoji: '🏔️', color: '#6E9FA8' },
+  growth: { label: '個人成長', short: '成長', emoji: '🌱', color: '#A9B665' },
+  joy: { label: '快樂小金庫', short: '快樂', emoji: '🎈', color: '#E3B94F' },
 }
-/** 預設歸為固定支出的子分類（其餘都是變動支出） */
-export const DEFAULT_FIXED = ['居家生活|房租水電', '學習與3C|訂閱', '學習與3C|電話網路', '醫療保健|保險費', '交通|保險稅捐', '人情公益|孝養父母', '家庭|贊助']
-export const DEFAULT_SAVING_TARGET = 15000
+export const SAVE_BUCKETS: Bucket[] = ['invest', 'goal']
+export const DEFAULT_PCT: Record<Bucket, number> = { fixed: 30, life: 20, family: 10, invest: 20, goal: 10, growth: 5, joy: 5 }
+/** 預設歸類：`分類|*` 是整個分類，`分類|子分類` 優先；都沒有的歸生活開銷 */
+export const DEFAULT_BUCKETS: Record<string, Bucket> = {
+  '居家生活|房租水電': 'fixed',
+  '學習與3C|訂閱': 'fixed',
+  '學習與3C|ai': 'fixed',
+  '學習與3C|電話網路': 'fixed',
+  '醫療保健|保險費': 'fixed',
+  '交通|保險稅捐': 'fixed',
+  '交通|大眾運輸': 'fixed',
+  '交通|油錢': 'fixed',
+  '家庭|*': 'family',
+  '人情公益|孝養父母': 'family',
+  '人情公益|拜拜': 'family',
+  '人情公益|社交活動': 'growth',
+  '人情公益|*': 'joy',
+  '學習與3C|*': 'growth',
+  '休閒娛樂|*': 'joy',
+  '服飾美容|*': 'joy',
+  '旅遊|*': 'goal',
+}
 
 export type EntryMode = 'expense' | 'income' | 'transfer' | 'withdraw'
 export interface EntryPrefs {

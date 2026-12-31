@@ -3,6 +3,7 @@ import type { Jar } from '../types'
 import { expenseCats } from '../types'
 import { budgetStatus, resolvePrefs, thisMonth, todayStr } from '../logic'
 import { useStore } from '../store'
+import { piggyMonth } from './PiggyReminder'
 import { Field, Money, Progress, Sheet } from './ui'
 
 const toNum = (v: string) => Math.max(0, Math.round(Number(v) || 0))
@@ -16,7 +17,8 @@ export function SurplusCard() {
   const done = (state.jarLog ?? []).find((e) => e.key === key)
   const jars = state.jars ?? []
   const [open, setOpen] = useState(false)
-  if (!total.explicit || total.limit <= 0) return null
+  // 月底當天由小豬按鈕接手，不重複顯示
+  if (!total.explicit || total.limit <= 0 || piggyMonth() === month) return null
   const remain = total.limit - total.spent
 
   return (

@@ -1,46 +1,68 @@
 import { useState } from 'react'
 import { useStore } from '../store'
-import { budgetStatus, monthStats, thisMonth, todayStr } from '../logic'
+import { budgetStatus, lastDayOfMonth, monthStats, shiftMonth, thisMonth, todayStr } from '../logic'
 import { Money, Sheet } from './ui'
 
-const lastDayOf = (m: string) => {
-  const [y, mo] = m.split('-').map(Number)
-  return `${m}-${String(new Date(Date.UTC(y, mo, 0)).getUTCDate()).padStart(2, '0')}`
+/** 月底結餘可以存進撲滿的期間：當月最後一天到隔月 3 日；回傳要結算的月份，其他日子回傳 null */
+export function piggyMonth(): string | null {
+  const today = todayStr()
+  const month = thisMonth()
+  if (today === lastDayOfMonth(month)) return month
+  return Number(today.slice(8, 10)) <= 3 ? shiftMonth(month, -1) : null
 }
 const STEP = 100
 const CELEBRATE = ['🎉', '✨', '💰', '🪙', '🌟']
 
-/** 每月最後一天跳出的「小撲滿存入時間到了」提醒（每天只跳一次，可互動餵小豬） */
+/** 月底結餘 → 撲滿：最後一天自動跳出一次；到隔月 3 日前，總覽都留一個小豬按鈕可以再打開 */
 export function PiggyReminder() {
   const { state, moveJar } = useStore()
-  const month = thisMonth()
   const today = todayStr()
+  const month = piggyMonth()
   const seenKey = `piggy-seen-${today}`
-  const isLast = today === lastDayOf(month)
-  const [open, setOpen] = useState(() => isLast && localStorage.getItem(seenKey) !== '1')
-  if (!open) return null
+  const log = state.jarLog ?? []
+  const lastDay = month ? lastDayOfMonth(month) : ''
+  // 從這裡存過，或這幾天已在資產頁自己存過，都算完成，避免重複存
+  const done = !!month && log.some((e) => e.key === `surplus-${month}` || (!e.key && e.amount > 0 && e.date >= lastDay && e.date <= today))
+  const [open, setOpen] = useState(() => today === lastDay && !done && localStorage.getItem(seenKey) !== '1')
+  if (!month) return null
   const close = () => { localStorage.setItem(seenKey, '1'); setOpen(false) }
   const budget = budgetStatus(state, month).total
   const hasBudget = budget.explicit && budget.limit > 0
   const net = monthStats(state, month).net
   const remain = Math.max(0, hasBudget ? budget.limit - budget.spent : net)
+  const label = `${Number(month.slice(5))} 月`
   return (
-    <PiggyBody
-      remain={remain}
-      net={net}
-      hasBudget={hasBudget}
-      jars={state.jars ?? []}
-      depositedKey={`surplus-${month}`}
-      alreadyDone={(state.jarLog ?? []).some((e) => e.key === `surplus-${month}`)}
-      onClose={close}
-      onDeposit={(jarId, value) => moveJar(jarId, value, today, '月底結餘', `surplus-${month}`)}
-    />
+    <>
+      {(done || remain > 0) && (
+        <section className="card slim" id="piggy-card">
+          <div className="slim-row">
+            <span className="small">🐷 {label}{hasBudget ? '預算還剩' : '結餘'} <Money v={remain} className="strong" /></span>
+            {done
+              ? <span className="pill green">已存入撲滿 ✓</span>
+              : <button className="btn small primary" onClick={() => setOpen(true)}>存入撲滿</button>}
+          </div>
+          {!done && <p className="tiny muted">確定不會再花錢了再存，{Number(shiftMonth(month, 1).slice(5))} 月 3 日前都可以。</p>}
+        </section>
+      )}
+      {open && (
+        <PiggyBody
+          label={label}
+          remain={remain}
+          net={net}
+          hasBudget={hasBudget}
+          jars={state.jars ?? []}
+          alreadyDone={done}
+          onClose={close}
+          onDeposit={(jarId, value) => moveJar(jarId, value, lastDay, `${label}結餘`, `surplus-${month}`)}
+        />
+      )}
+    </>
   )
 }
 
-function PiggyBody({ remain, net, hasBudget, jars, alreadyDone, onClose, onDeposit }: {
-  remain: number; net: number; hasBudget: boolean; jars: { id: string; name: string; emoji: string }[]
-  depositedKey: string; alreadyDone: boolean; onClose: () => void; onDeposit: (jarId: string, value: number) => void
+function PiggyBody({ label, remain, net, hasBudget, jars, alreadyDone, onClose, onDeposit }: {
+  label: string; remain: number; net: number; hasBudget: boolean; jars: { id: string; name: string; emoji: string }[]
+  alreadyDone: boolean; onClose: () => void; onDeposit: (jarId: string, value: number) => void
 }) {
   const [amt, setAmt] = useState(remain)
   const [jarId, setJarId] = useState(jars[0]?.id ?? '')
@@ -69,7 +91,7 @@ function PiggyBody({ remain, net, hasBudget, jars, alreadyDone, onClose, onDepos
           <div className="confetti" aria-hidden>
             {CELEBRATE.map((c, i) => <span key={i} style={{ animationDelay: `${i * 0.08}s` }}>{c}</span>)}
           </div>
-          <p className="strong">今天的結餘已存進 {jar ? `${jar.emoji} ${jar.name}` : '撲滿'} 🎊</p>
+          <p className="strong">{label}的結餘已存進 {jar ? `${jar.emoji} ${jar.name}` : '撲滿'} 🎊</p>
           <p className="small muted">離夢想又近一步，下個月繼續加油！</p>
         </div>
       </Sheet>
@@ -78,14 +100,17 @@ function PiggyBody({ remain, net, hasBudget, jars, alreadyDone, onClose, onDepos
 
   return (
     <Sheet open onClose={onClose} title="🐷 小撲滿存入時間到了" footer={
-      <button className="btn primary" style={{ width: '100%' }} disabled={!jars.length || amt <= 0} onClick={save}>
-        {jars.length ? `讓小豬吃下 ${amt.toLocaleString()} 🐷` : '先到資產頁新增撲滿'}
-      </button>
+      <div className="piggy-foot">
+        <button className="btn ghost" onClick={onClose}>晚點再存</button>
+        <button className="btn primary" disabled={!jars.length || amt <= 0} onClick={save}>
+          {jars.length ? `讓小豬吃下 ${amt.toLocaleString()} 🐷` : '先到資產頁新增撲滿'}
+        </button>
+      </div>
     }>
       <div className="piggy-wrap">
-        <p className="small muted">今天是月底，來看看這個月還剩多少！</p>
+        <p className="small muted">來看看 {label}還剩多少！今天還會花錢的話，先按「晚點再存」，之後從總覽最上面再打開。</p>
         <div className="piggy-stats">
-          <div><span className="muted small">本月結餘</span><Money v={net} sign className={net >= 0 ? 'pos' : 'neg'} /></div>
+          <div><span className="muted small">{label}結餘</span><Money v={net} sign className={net >= 0 ? 'pos' : 'neg'} /></div>
           {hasBudget && <div><span className="muted small">預算還剩</span><Money v={remain} className="strong pos" /></div>}
         </div>
         <div className="piggy-stage">

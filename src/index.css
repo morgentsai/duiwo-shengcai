@@ -259,6 +259,9 @@ h1, h2, h3, p { margin: 0; }
 .sheet-head h3 { font-size: 18px; font-weight: 700; }
 .sheet-head .icon-btn { color: var(--faint); background: #f2f2f7; width: 30px; height: 30px; }
 .sheet-body { overflow-y: auto; padding: 8px 20px 16px; display: flex; flex-direction: column; gap: 12px; -webkit-overflow-scrolling: touch; }
+.piggy-foot { display: flex; gap: 10px; }
+.piggy-foot .primary { flex: 1; }
+.piggy-foot .ghost { flex: none; }
 .sheet-foot { padding: 10px 20px 14px; border-top: 1px solid var(--line); }
 .foot-row { display: flex; gap: 10px; }
 .amount-input { display: flex; align-items: baseline; gap: 6px; padding: 8px 4px 4px; border-bottom: 1px solid var(--line); }

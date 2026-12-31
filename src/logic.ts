@@ -688,7 +688,7 @@ export function savingsIn(s: AppState, start: string, end: string) {
   let deposit = 0
   let withdraw = 0
   const byAcc: Record<string, number> = {}
-  /** 淨存入拆成兩格：證券戶＝投資理財、儲蓄帳戶＝人生目標 */
+  /** 淨存入拆成兩格：證券戶（invest）、儲蓄帳戶（goal）；算進哪一格看 saveSlot */
   const to = { invest: 0, goal: 0 }
   const slot = (a?: Account) => (a?.kind === 'broker' ? 'invest' : 'goal')
   for (const t of s.txs) {
@@ -709,7 +709,7 @@ export const lastDayOfMonth = (m: string) => `${m}-${String(new Date(Date.UTC(Nu
 export const bucketPct = (s: AppState): Record<Bucket, number> => pctOf(s.budgetCfg)
 
 /** 某月 7 格預算狀態（預設依刷卡日；分帳只算自己的份額）。額度＝每月收入 × 比例。
- *  投資／人生目標：存入越多越好；但歸到這格的支出（例如旅遊）超過額度時仍算超支。 */
+ *  投資：存入越多越好；但歸到這格的支出（例如旅遊）超過額度時仍算超支。 */
 export function bucketStatus(s: AppState, month: string, mode: StatMode = 'spend') {
   const R = rangeStats(s, `${month}-01`, lastDayOfMonth(month), mode)
   const income = incomeEstimate(s).value

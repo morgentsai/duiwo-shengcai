@@ -72,7 +72,7 @@ function TotalBox({ st }: { st: ReturnType<typeof budgetStatus> }) {
 
 type BRow = ReturnType<typeof bucketStatus>['rows'][number]
 
-/** 7 格各一列。花的格子看餘額；存的格子（投資、人生目標）看還差多少 */
+/** 7 格各一列。花的格子看餘額；存的格子（投資）看還差多少 */
 function BucketRow({ r, onOpen }: { r: BRow; onOpen: () => void }) {
   const { hidden } = useStore()
   const m = BUCKET_META[r.key]
@@ -137,7 +137,7 @@ function BucketDetail({ k, month, onClose, onOpenTx }: { k: Bucket; month: strin
     return { list, spent, saved, byCat: Object.entries(cats).sort((x, y) => y[1].v - x[1].v) }
   }, [state, k, month])
   const meta = BUCKET_META[k]
-  const saveBucket = k === 'invest' || k === 'goal'
+  const saveBucket = SAVE_BUCKETS.includes(k)
   return (
     <Sheet open onClose={onClose} title={`${meta.emoji} ${meta.label}・${monthLabel(month)}`}>
       <div className="gd-total">
@@ -160,7 +160,7 @@ function BucketDetail({ k, month, onClose, onOpenTx }: { k: Bucket; month: strin
         ? <div className="tx-list">{list.map((t) => <TxRow key={t.id} t={t} showDate onClick={onOpenTx ? () => { onClose(); onOpenTx(t) } : undefined} />)}</div>
         : <p className="muted small">這個月這一格還沒有紀錄。</p>}
       <p className="muted tiny">
-        {k === 'invest' ? '轉進證券戶的錢會算在這裡。' : k === 'goal' ? '轉進儲蓄帳戶的錢會算在這裡。' : '分帳只算你自己的份額。'}
+        {k === 'invest' ? '轉進證券戶的錢會算在這裡。' : '分帳只算你自己的份額。'}
         放錯格了？到 <a className="link" href="#settings/budget" onClick={onClose}>設定 → 預算與歸類</a> 調整。
       </p>
     </Sheet>

@@ -53,3 +53,13 @@ export const IconStar = ({ size, ...p }: P) => (
 export const IconGear = ({ size, ...p }: P) => (
   <svg {...base(size)} {...p}><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 8.9 19.4a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 8.9 4.6 1.7 1.7 0 0 0 9.97 3.04V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87 1.7 1.7 0 0 0 1.56 1.03H21a2 2 0 1 1 0 4h-.09A1.7 1.7 0 0 0 19.4 15Z" /></svg>
 )
+
+/** 小日曆，日期固定顯示 28（內建表情符號的日期是 17，改不了） */
+export const IconCal28 = () => (
+  <svg className="cal28" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+    <rect x="2" y="3" width="20" height="19" rx="4" fill="#fff" stroke="#D9C3A0" />
+    <path d="M2 9V7a4 4 0 0 1 4-4h12a4 4 0 0 1 4 4v2Z" fill="#D0574B" />
+    <path d="M7.5 1.5v4M16.5 1.5v4" stroke="#8A6420" strokeWidth="1.8" strokeLinecap="round" />
+    <text x="12" y="19" textAnchor="middle" fontSize="10" fontWeight="700" fill="#2f2a25" fontFamily="-apple-system, 'Helvetica Neue', Arial, sans-serif">28</text>
+  </svg>
+)

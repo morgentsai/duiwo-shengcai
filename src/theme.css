@@ -440,3 +440,5 @@ button.bk-row:active { background: #FBF3E1; }
 .jar-log-row:disabled { opacity: 1; }
 .piggy-fix .btn { flex: none; white-space: nowrap; }
 .rank-title .segmented { flex: none; min-width: 156px; }
+
+.cal28 { display: inline-block; vertical-align: -3.5px; margin-right: 2px; }

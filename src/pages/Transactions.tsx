@@ -7,7 +7,7 @@ import { MonthCalendar, useDayTotals } from '../components/Calendar'
 import { catMeta } from '../types'
 import { Money, Segmented } from '../components/ui'
 import { TxGroupRow, TxRow } from '../components/TxRow'
-import { IconChevron, IconChevronL, IconSearch } from '../components/icons'
+import { IconCal28, IconChevron, IconChevronL, IconSearch } from '../components/icons'
 
 type F = 'all' | 'expense' | 'income' | 'transfer'
 
@@ -82,7 +82,7 @@ export function Transactions({ onOpenTx, onNewTx, initialProject }: { onOpenTx: 
             onChange={switchView}
             options={[
               { value: 'list', label: '☰ 列表' },
-              { value: 'cal', label: '📅 月曆' },
+              { value: 'cal', label: <><IconCal28 /> 月曆</> },
             ]}
           />
           <div className="month-switch">

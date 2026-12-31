@@ -54,7 +54,7 @@ export function Field({ label, children, hint }: { label: string; children: Reac
   )
 }
 
-export function Segmented<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: { value: T; label: string }[] }) {
+export function Segmented<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: { value: T; label: ReactNode }[] }) {
   return (
     <div className="segmented" role="tablist">
       {options.map((o) => (

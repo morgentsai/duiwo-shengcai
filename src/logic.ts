@@ -920,17 +920,41 @@ export function dueRecurDates(r: Recur, today: string): string[] {
 /* ---------------- 分析：依維度排行支出 ---------------- */
 export type ExpDim = 'cat' | 'project' | 'account'
 /** 依維度彙整收入或支出（不含轉帳）；專案、帳戶可同時用於收入與支出 */
+/** 排行某一項底下的每一筆（條件和 rangeStats／rankBy 一致，合計會相同） */
+export function drillTxs(s: AppState, q: { start: string; end: string; type: 'expense' | 'income'; dim: ExpDim; key: string; mode?: StatMode; slot?: Slot }): Tx[] {
+  return s.txs.filter((t) => {
+    if (t.type !== q.type) return false
+    const d = q.dim === 'cat' && q.mode === 'cash' ? cashDateOf(t, s.accounts) : t.date
+    if (d < q.start || d > q.end || rankKey(s, t, q.dim) !== q.key) return false
+    return !q.slot || slotOfTx(s, t) === q.slot
+  }).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))
+}
+function rankKey(s: AppState, t: Tx, dim: ExpDim): string {
+  const accId = t.type === 'expense' ? t.fromId : t.toId
+  return dim === 'cat' ? t.category ?? (t.type === 'expense' ? '其他' : '其他收入')
+    : dim === 'project' ? t.project?.trim() || '未標專案'
+    : s.accounts.find((a) => a.id === accId)?.name ?? '未知帳戶'
+}
+/** 夢想清單進度：同一個撲滿的錢照順序先分給前面的夢想，不重複計算 */
+export function wishPlan(s: AppState) {
+  const rest = new Map((s.jars ?? []).map((j) => [j.id, j.balance]))
+  const all = s.wishes ?? []
+  const open = all.filter((w) => !w.done).map((wish) => {
+    const has = wish.jarId ? rest.get(wish.jarId) ?? 0 : 0
+    const saved = Math.min(has, wish.price)
+    if (wish.jarId) rest.set(wish.jarId, has - saved)
+    return { wish, saved, ready: wish.price > 0 && saved >= wish.price }
+  })
+  const done = all.filter((w) => w.done).sort((a, b) => (a.done!.date < b.done!.date ? 1 : -1))
+  return { open, done, left: open.reduce((x, o) => x + o.wish.price - o.saved, 0) }
+}
 export function rankBy(s: AppState, start: string, end: string, dim: ExpDim, type: 'expense' | 'income') {
   const acc: Record<string, number> = {}
   let total = 0
   for (const t of s.txs) {
     if (t.type !== type || t.date < start || t.date > end) continue
     const amt = type === 'expense' ? myAmount(t) : t.amount
-    const accId = type === 'expense' ? t.fromId : t.toId
-    const k =
-      dim === 'cat' ? t.category ?? (type === 'expense' ? '其他' : '其他收入')
-      : dim === 'project' ? t.project?.trim() || '未標專案'
-      : s.accounts.find((a) => a.id === accId)?.name ?? '未知帳戶'
+    const k = rankKey(s, t, dim)
     acc[k] = (acc[k] ?? 0) + amt
     total += amt
   }

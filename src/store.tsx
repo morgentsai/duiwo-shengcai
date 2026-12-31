@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import type { Account, AppState, BudgetCfg, EntryPrefs, Slot, Holding, JarEntry, PersonGroup, Profile, Recur, Tx } from './types'
+import type { Account, AppState, BudgetCfg, EntryPrefs, Slot, Holding, JarEntry, PersonGroup, Profile, Recur, Tx, Wish } from './types'
 import { setBucketNames, setCustomCats, visibleCats } from './types'
 import { incomeCatsOf } from './incomeCats'
 import { addCat as addCatOp, addSub as addSubOp, catsOf, deleteCat, deleteSub } from './catops'
@@ -410,6 +410,47 @@ function useStoreValue() {
     [commit],
   )
 
+  // ---------- 夢想購物清單 ----------
+  /** 新增或更新；newJar 有值時一起建立撲滿並綁定 */
+  const saveWish = useCallback(
+    (w: Wish, newJar?: { name: string; emoji: string }) =>
+      commit((s) => {
+        const jar = newJar ? { id: uid(), ...newJar, balance: 0 } : undefined
+        const next = jar ? { ...w, jarId: jar.id } : w
+        const list = s.wishes ?? []
+        return {
+          ...s,
+          ...(jar ? { jars: [...(s.jars ?? []), jar] } : {}),
+          wishes: list.some((x) => x.id === w.id) ? list.map((x) => (x.id === w.id ? next : x)) : [...list, next],
+        }
+      }),
+    [commit],
+  )
+  const deleteWish = useCallback((id: string) => commit((s) => ({ ...s, wishes: (s.wishes ?? []).filter((w) => w.id !== id) })), [commit])
+  /** 只在還沒買的之間換順序 */
+  const moveWish = useCallback(
+    (id: string, dir: -1 | 1) =>
+      commit((s) => {
+        const open = (s.wishes ?? []).filter((w) => !w.done)
+        const i = open.findIndex((w) => w.id === id), j = i + dir
+        if (i < 0 || j < 0 || j >= open.length) return s
+        ;[open[i], open[j]] = [open[j], open[i]]
+        return { ...s, wishes: [...open, ...(s.wishes ?? []).filter((w) => w.done)] }
+      }),
+    [commit],
+  )
+  /** 買下：記一筆支出、從撲滿扣掉（最多扣到 0）、標記已實現 */
+  const buyWish = useCallback(
+    (id: string, b: { amount: number; category: string; sub?: string; fromId: string; date: string }) => {
+      const w = state.wishes?.find((x) => x.id === id)
+      if (!w || w.done) return
+      addTx({ type: 'expense', date: b.date, amount: b.amount, category: b.category, ...(b.sub ? { sub: b.sub } : {}), fromId: b.fromId, note: w.name })
+      if (w.jarId) moveJar(w.jarId, -b.amount, b.date, `買下 ${w.name}`)
+      commit((s) => ({ ...s, wishes: (s.wishes ?? []).map((x) => (x.id === id ? { ...x, done: { date: b.date, amount: b.amount } } : x)) }))
+    },
+    [state.wishes, addTx, moveJar, commit],
+  )
+
   const addRecur = useCallback(
     (r: Omit<Recur, 'id'>) => commit((s) => ({ ...s, recurs: [...(s.recurs ?? []), { ...r, id: uid() }] })),
     [commit],
@@ -603,7 +644,7 @@ function useStoreValue() {
     state, hidden, setHidden, toast, flash,
     addTx, updateTx, deleteTx, runFlow, resetFlow,
     upsertAccount, moveAccount, deleteAccount, cardStatement, upsertHolding, deleteHolding, setBudget, setBudgetCfg, setProfile, setBucket, setProjectSlot, setPrefs, addCustomCat, addCustomSub, removeCustomCat, removeCustomSub, expCats, pickCats, incCats, incPickCats, catOp, catEdit,
-    clearDemo, loadDemo, importState, importTxs, addTxs, deleteGroup, autopay, collect, collectFrom, setPersonGroup, addJar, deleteJar, moveJar,
+    clearDemo, loadDemo, importState, importTxs, addTxs, deleteGroup, autopay, collect, collectFrom, setPersonGroup, addJar, deleteJar, moveJar, saveWish, deleteWish, moveWish, buyWish,
     addRecur, removeRecur, runRecur,
     userEmail, syncStatus, syncError, lastSynced, signIn, signOut, syncNow,
   }

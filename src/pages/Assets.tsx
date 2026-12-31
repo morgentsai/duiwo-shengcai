@@ -9,6 +9,7 @@ import { InvestChart } from '../components/charts'
 import { BankBadge, Field, Money, Progress, Segmented, Sheet } from '../components/ui'
 import { IconChevron, IconStar } from '../components/icons'
 import { JarsCard } from '../components/Jars'
+import { WishCard } from '../components/Wishes'
 import { OwedCard } from '../components/Collect'
 
 type Sec = 'bank' | 'card' | 'invest'
@@ -61,6 +62,7 @@ export function Assets() {
 
       <JarsCard />
       <OwedCard />
+      <WishCard />
 
       <Segmented<Sec>
         value={sec}

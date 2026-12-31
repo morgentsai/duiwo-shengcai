@@ -411,3 +411,21 @@ button.bk-row:active { background: #FBF3E1; }
 .bk-kinds button.on { border-color: var(--gold-3); background: #FFF6E0; }
 .bk-kinds button.on b { color: var(--gold-ink); }
 .bk-del { align-self: center; padding: 10px 16px; font-size: 14px; color: var(--red-t); }
+
+/* 夢想購物清單 */
+.wish-head { display: inline-flex; align-items: center; gap: 8px; }
+.wish + .wish { border-top: 1px solid var(--line); }
+.wish-main { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; text-align: left; }
+.wish-main:disabled { opacity: 1; }
+.wish-icon { background: #FBEFD6; }
+.wish-price { font-size: 15px; font-weight: 600; color: var(--gold-ink); flex: none; }
+.wish-foot { display: flex; align-items: center; gap: 14px; padding: 0 6px 14px 60px; }
+.wish-bar { flex: 1; min-width: 0; }
+.card .wish-bar .tiny { margin: 4px 0 0; display: block; }
+.bk-del.wish-back { color: var(--gold-ink); padding-bottom: 0; }
+
+/* 分析排行：點一項看明細 */
+.rank-bar.tappable { cursor: pointer; border-radius: 10px; }
+.rank-bar.tappable:active { background: #FBF3E1; }
+.legend-row.pick { grid-template-columns: 20px 14px 1fr auto auto 8px; }
+.grp-sub > .segmented { margin-bottom: 14px; }

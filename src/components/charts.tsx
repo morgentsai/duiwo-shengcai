@@ -4,7 +4,7 @@ import { useStore } from '../store'
 import { money, monthLabel } from '../logic'
 
 type Meta = (k: string) => { emoji: string; color: string }
-export function Donut({ data, total, center = '本月支出', empty = '這個月還沒有支出', meta = catMeta, label }: { data: { key: string; value: number }[]; total: number; center?: string; empty?: string; meta?: Meta; label?: (k: string) => string }) {
+export function Donut({ data, total, center = '本月支出', empty = '這個月還沒有支出', meta = catMeta, label, onPick }: { data: { key: string; value: number }[]; total: number; center?: string; empty?: string; meta?: Meta; label?: (k: string) => string; onPick?: (k: string) => void }) {
   const { hidden } = useStore()
   const [active, setActive] = useState<string | null>(null)
   const R = 70
@@ -46,12 +46,13 @@ export function Donut({ data, total, center = '本月支出', empty = '這個月
       </svg>
       <div className="donut-legend">
         {data.map((d, i) => (
-          <button key={d.key} className={`legend-row ${active === d.key ? 'on' : ''}`} onClick={() => setActive(active === d.key ? null : d.key)}>
+          <button key={d.key} className={`legend-row ${onPick ? 'pick' : ''} ${active === d.key ? 'on' : ''}`} onClick={() => (onPick ? onPick(d.key) : setActive(active === d.key ? null : d.key))}>
             <span className="rank">{i + 1}</span>
             <span className="dot" style={{ background: meta(d.key).color }} />
             <span className="legend-name">{meta(d.key).emoji} {label ? label(d.key) : d.key}</span>
             <span className="num muted small">{total ? ((d.value / total) * 100).toFixed(0) : 0}%</span>
             <span className="num">{money(d.value, hidden)}</span>
+            {onPick && <span className="chev-r">›</span>}
           </button>
         ))}
         {!data.length && <p className="empty">{empty}</p>}
@@ -308,7 +309,7 @@ export function TrendChart({ series, keys }: { series: { key: string; label: str
 }
 
 /** 排行長條 */
-export function RankBars({ data, color, empty }: { data: { key: string; value: number; sub?: string }[]; color?: string; empty: string }) {
+export function RankBars({ data, color, empty, onPick }: { onPick?: (k: string) => void; data: { key: string; value: number; sub?: string }[]; color?: string; empty: string }) {
   const { hidden } = useStore()
   const max = Math.max(1, ...data.map((d) => d.value))
   const total = data.reduce((x, d) => x + d.value, 0)
@@ -316,10 +317,10 @@ export function RankBars({ data, color, empty }: { data: { key: string; value: n
   return (
     <div className="rank-bars">
       {data.map((d, i) => (
-        <div key={d.key} className="rank-bar">
+        <div key={d.key} className={`rank-bar ${onPick ? 'tappable' : ''}`} {...(onPick ? { role: 'button', tabIndex: 0, onClick: () => onPick(d.key), onKeyDown: (e: { key: string }) => { if (e.key === 'Enter') onPick(d.key) }, 'aria-label': `看 ${d.key} 的明細` } : {})}>
           <div className="row-split small">
             <span><span className="rank">{i + 1}</span>{d.key}{d.sub && <span className="muted"> · {d.sub}</span>}</span>
-            <span className="num">{money(d.value, hidden)} <span className="muted">{total ? Math.round((d.value / total) * 100) : 0}%</span></span>
+            <span className="num">{money(d.value, hidden)} <span className="muted">{total ? Math.round((d.value / total) * 100) : 0}%</span>{onPick && <span className="chev-r"> ›</span>}</span>
           </div>
           <div className="bar-track"><div className="bar-fill" style={{ width: `${(d.value / max) * 100}%`, background: color ?? catMeta(d.key).color }} /></div>
         </div>

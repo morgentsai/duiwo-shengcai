@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react'
 import type { ExpDim, StatMode, TxKind } from '../logic'
-import type { Slot } from '../types'
+import type { Slot, Tx } from '../types'
 import { BUCKETS, BUCKET_META, catMeta } from '../types'
 import { useStore } from '../store'
 import { BudgetFull } from '../components/Budget'
-import { rankBy, monthLabel, rangeStats, netWorthHistory, projectList, shiftMonth, thisMonth, todayStr } from '../logic'
-import { Money, Segmented } from '../components/ui'
+import { drillTxs, money, myAmount, rankBy, monthLabel, rangeStats, netWorthHistory, projectList, shiftMonth, thisMonth, todayStr } from '../logic'
+import { Money, Segmented, Sheet } from '../components/ui'
 import { Donut, IOChart, TotalOverview, NetWorthChart, RankBars, TrendChart } from '../components/charts'
+import { TxRow } from '../components/TxRow'
 import { IconChevron, IconChevronL } from '../components/icons'
 
 type Unit = 'year' | 'month' | 'week' | 'custom'
@@ -23,7 +24,9 @@ const mondayOf = (d: string) => {
 const DIM_LABEL: Record<ExpDim, string> = { cat: '分類', project: '專案', account: '帳戶' }
 const lastDayOf = (m: string) => `${m}-${String(new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 0)).getUTCDate()).padStart(2, '0')}`
 
-export function Analytics({ onOpenProject }: { onOpenProject: (p: string) => void }) {
+type Pick = { type: 'expense' | 'income'; key: string; slot?: Slot }
+
+export function Analytics({ onOpenProject, onOpenTx }: { onOpenProject: (p: string) => void; onOpenTx: (t: Tx) => void }) {
   const s = useStore()
   const { state } = s
   const cur = thisMonth()
@@ -34,6 +37,7 @@ export function Analytics({ onOpenProject }: { onOpenProject: (p: string) => voi
   const [mode, setMode] = useState<StatMode>('spend')
   const [byGroup, setByGroup] = useState<'cat' | 'group'>('cat')
   const [dim, setDim] = useState<ExpDim>('cat')
+  const [pick, setPick] = useState<Pick | null>(null)
   const [cStart, setCStart] = useState(`${shiftMonth(cur, -2)}-01`)
   const [cEnd, setCEnd] = useState(todayStr())
   const year = anchor.slice(0, 4)
@@ -182,7 +186,7 @@ export function Analytics({ onOpenProject }: { onOpenProject: (p: string) => voi
       <section className="card">
         <div className="card-head">
           <h2>分類排行</h2>
-          <span className="muted small">點選區塊看細節</span>
+          <span className="muted small">點每一項看明細</span>
         </div>
         <Segmented<ExpDim>
           value={dim}
@@ -202,6 +206,7 @@ export function Analytics({ onOpenProject }: { onOpenProject: (p: string) => voi
             dim={dim}
             single={single}
             onChooseGroup={setByGroup}
+            onPick={setPick}
           />
         )}
         {kind !== 'all' && showExp && (
@@ -220,16 +225,16 @@ export function Analytics({ onOpenProject }: { onOpenProject: (p: string) => voi
               )}
             </div>
             {dim === 'cat' && byGroup === 'group'
-              ? <GroupView R={R} center={single ? '本月支出' : '區間支出'} />
-              : <Donut data={expData.cats} total={expData.total} center={single ? '本月支出' : '區間支出'} empty="這段期間沒有支出" />}
+              ? <GroupView R={R} center={single ? '本月支出' : '區間支出'} onPick={setPick} />
+              : <Donut data={expData.cats} total={expData.total} center={single ? '本月支出' : '區間支出'} empty="這段期間沒有支出" onPick={(key) => setPick({ type: 'expense', key })} />}
           </div>
         )}
         {kind !== 'all' && showInc && (
           <div className="rank-block">
             <div className="rank-title"><b>收入{dim === 'cat' ? '' : `・${DIM_LABEL[dim]}`}</b></div>
             {kind === 'income'
-              ? <Donut data={incData.cats} total={incData.total} center="收入" empty="這段期間沒有收入" />
-              : <RankBars data={incData.cats} color="#34C759" empty="這段期間沒有收入" />}
+              ? <Donut data={incData.cats} total={incData.total} center="收入" empty="這段期間沒有收入" onPick={(key) => setPick({ type: 'income', key })} />
+              : <RankBars data={incData.cats} color="#34C759" empty="這段期間沒有收入" onPick={(key) => setPick({ type: 'income', key })} />}
           </div>
         )}
       </section>
@@ -251,14 +256,53 @@ export function Analytics({ onOpenProject }: { onOpenProject: (p: string) => voi
       </div>
 
       <ProjectsCard onOpen={onOpenProject} />
+      {pick && <RankDetail pick={pick} q={{ start, end, dim, mode }} label={rangeLabel} onClose={() => setPick(null)} onOpenTx={onOpenTx} />}
 
     </div>
   )
 }
 
+/** 排行點一項 → 這段期間的每一筆；先看子分類合計，點一筆可編輯 */
+function RankDetail({ pick, q, label, onClose, onOpenTx }: { pick: Pick; q: { start: string; end: string; dim: ExpDim; mode: StatMode }; label: string; onClose: () => void; onOpenTx: (t: Tx) => void }) {
+  const { state, hidden } = useStore()
+  const list = useMemo(() => drillTxs(state, { ...q, ...pick }), [state, q, pick])
+  const amt = (t: Tx) => (t.type === 'expense' ? myAmount(t) : t.amount)
+  const total = list.reduce((x, t) => x + amt(t), 0)
+  const subs = new Map<string, { v: number; n: number }>()
+  for (const t of list) {
+    const k = q.dim === 'cat' ? t.sub || '未分子類' : `${catMeta(t.category).emoji} ${t.category ?? '其他'}`
+    const r = subs.get(k) ?? { v: 0, n: 0 }
+    subs.set(k, { v: r.v + amt(t), n: r.n + 1 })
+  }
+  const rows = [...subs].sort((a, b) => b[1].v - a[1].v)
+  const cash = q.dim === 'cat' && q.mode === 'cash' && pick.type === 'expense'
+  return (
+    <Sheet open onClose={onClose} title={`${q.dim === 'cat' ? `${catMeta(pick.key).emoji} ` : ''}${pick.key}・${label}`}>
+      <div className="gd-total">
+        <span className="muted small">{pick.type === 'expense' ? '支出' : '收入'}{pick.slot ? `・${BUCKET_META[pick.slot].label}` : ''}</span>
+        <span className="num big">{money(total, hidden)}</span>
+        <span className="muted tiny">{list.length} 筆</span>
+      </div>
+      {rows.length > 1 && (
+        <div className="gd-cats">
+          {rows.map(([k, r]) => (
+            <div key={k} className="gd-cat">
+              <span>{k}<span className="muted tiny"> × {r.n}</span></span>
+              <span className="num">{money(r.v, hidden)}</span>
+            </div>
+          ))}
+        </div>
+      )}
+      <h3 className="pref-h">明細</h3>
+      <div className="tx-list">{list.map((t) => <TxRow key={t.id} t={t} showDate onClick={() => { onClose(); onOpenTx(t) }} />)}</div>
+      <p className="muted tiny">{pick.type === 'expense' ? '分帳只算你自己的份額。' : ''}{cash ? '這裡依扣款日統計，列出的是刷卡日期。' : ''}點一筆可以修改。</p>
+    </Sheet>
+  )
+}
+
 type RS = ReturnType<typeof rangeStats>
 /** 七格圓環＋可展開到各分類的列（只看支出；存錢進度在總覽的七格預算） */
-function GroupView({ R, center }: { R: RS; center: string }) {
+function GroupView({ R, center, onPick }: { R: RS; center: string; onPick: (p: Pick) => void }) {
   const [open, setOpen] = useState<Slot | null>(null)
   const data = ([...BUCKETS, 'none'] as Slot[]).map((key) => ({ key, value: R.buckets[key] })).filter((d) => d.value > 0).sort((a, b) => b.value - a.value)
   const total = data.reduce((x, d) => x + d.value, 0)
@@ -277,7 +321,7 @@ function GroupView({ R, center }: { R: RS; center: string }) {
               </span>
               <span className="bar-track"><span className="bar-fill" style={{ width: `${(v / total) * 100}%`, background: BUCKET_META[k].color, display: 'block' }} /></span>
             </button>
-            {open === k && <div className="grp-sub"><RankBars data={R.bucketCats[k]} empty="這段期間沒有這類支出" /></div>}
+            {open === k && <div className="grp-sub"><RankBars data={R.bucketCats[k]} empty="這段期間沒有這類支出" onPick={(key) => onPick({ type: 'expense', key, slot: k })} /></div>}
           </div>
         ))}
       </div>
@@ -326,7 +370,8 @@ const TYPE_META: Record<string, { emoji: string; label: string; color: string }>
 }
 
 /** 全部模式：收入與支出一個圓環（色塊），點哪一塊再展開該類的明細排行 */
-function TypeSplit({ income, expense, R, byGroup, dim, single, onChooseGroup }: {
+function TypeSplit({ income, expense, R, byGroup, dim, single, onChooseGroup, onPick }: {
+  onPick: (p: Pick) => void
   income: { cats: { key: string; value: number }[]; total: number }
   expense: { cats: { key: string; value: number }[]; total: number }
   R: RS; byGroup: 'cat' | 'group'; dim: ExpDim; single: boolean
@@ -378,8 +423,8 @@ function TypeSplit({ income, expense, R, byGroup, dim, single, onChooseGroup }: 
                     />
                   )}
                   {k === 'expense' && dim === 'cat' && byGroup === 'group'
-                    ? <GroupView R={R} center={single ? '本月支出' : '區間支出'} />
-                    : <RankBars data={d.cats} color={TYPE_META[k].color} empty={k === 'expense' ? '這段期間沒有支出' : '這段期間沒有收入'} />}
+                    ? <GroupView R={R} center={single ? '本月支出' : '區間支出'} onPick={onPick} />
+                    : <RankBars data={d.cats} color={TYPE_META[k].color} empty={k === 'expense' ? '這段期間沒有支出' : '這段期間沒有收入'} onPick={(key) => onPick({ type: k, key })} />}
                 </div>
               )}
             </div>

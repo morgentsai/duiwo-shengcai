@@ -181,6 +181,8 @@ export interface AppState {
   jars?: Jar[]
   /** 撲滿異動紀錄（存入為正、取出為負） */
   jarLog?: JarEntry[]
+  /** 夢想購物清單，順序＝優先順序 */
+  wishes?: Wish[]
   /** 個人檔案：顯示名稱與頭像（emoji 或上傳的小圖 data URL） */
   profile?: Profile
   updatedAt: number
@@ -193,6 +195,19 @@ export interface Jar {
   /** 目標金額（選填） */
   target?: number
   balance: number
+}
+
+export interface Wish {
+  id: string
+  name: string
+  emoji: string
+  price: number
+  /** 存在哪個撲滿 */
+  jarId?: string
+  note?: string
+  url?: string
+  /** 買下的日期與實際金額 */
+  done?: { date: string; amount: number }
 }
 
 export interface JarEntry {

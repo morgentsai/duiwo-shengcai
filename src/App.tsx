@@ -119,7 +119,7 @@ function Shell() {
         {tab === 'home' && <Overview onOpenTx={openTx} goTab={goTab} />}
         {tab === 'tx' && <Transactions key={txProject ?? ''} onOpenTx={openTx} onNewTx={(d) => openTx(undefined, d)} initialProject={txProject} />}
         {tab === 'assets' && <Assets />}
-        {tab === 'analytics' && <Analytics onOpenProject={openProject} />}
+        {tab === 'analytics' && <Analytics onOpenProject={openProject} onOpenTx={openTx} />}
         {tab === 'settings' && <Settings sub={sub} go={goSettings} />}
       </main>
 

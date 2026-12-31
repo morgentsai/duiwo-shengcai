@@ -214,6 +214,10 @@ export interface BudgetCfg {
   overrides?: Record<string, { cats?: Record<string, number>; total?: number }>
   /** 7 格預算的比例（%），合計 100；沒設定的用 DEFAULT_PCT */
   pct?: Record<Bucket, number>
+  /** 格子的顯示順序；沒寫到的排在後面 */
+  order?: Bucket[]
+  /** 刪掉的格子：裡面的項目改算到 to 那一格，pct＝刪除時一起移過去的比例（加回來時還原） */
+  removed?: Partial<Record<Bucket, { to: Slot; pct: number }>>
   /** 7 格自訂名稱與圖示；沒設定的用預設 */
   names?: Partial<Record<Bucket, { label?: string; emoji?: string }>>
   /** 舊版（v3.10 以前）三大類預算：保留不使用 */

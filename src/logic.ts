@@ -593,9 +593,73 @@ export function bucketOf(map: Record<string, Slot> | undefined, cat?: string, su
   const k = `${c}|${sub}`
   return (sub ? m[k] ?? DEFAULT_BUCKETS[k] : undefined) ?? m[`${c}|*`] ?? DEFAULT_BUCKETS[`${c}|*`] ?? 'life'
 }
-/** 一筆支出實際放哪一格：專案標籤有指定就整趟跟著走，否則看分類 */
-export const slotOfTx = (s: AppState, t: Tx): Slot =>
+/** 目前使用中的格子，依使用者排的順序 */
+export function visibleBuckets(cfg?: BudgetCfg): Bucket[] {
+  const order = (cfg?.order ?? []).filter((k, i, a) => BUCKETS.includes(k) && a.indexOf(k) === i)
+  return [...order, ...BUCKETS.filter((k) => !order.includes(k))].filter((k) => !cfg?.removed?.[k])
+}
+/** 格子被刪掉時，換成它的項目現在算到的那一格 */
+export function resolveSlot(cfg: BudgetCfg | undefined, slot: Slot): Slot {
+  let k = slot
+  for (let i = 0; i < BUCKETS.length && k !== 'none'; i++) {
+    const r = cfg?.removed?.[k]
+    if (!r) return k
+    k = r.to
+  }
+  return k
+}
+/** 分類／子分類實際顯示在哪一格（已處理刪掉的格子） */
+export const slotOfCat = (s: AppState, cat?: string, sub?: string): Slot => resolveSlot(s.budgetCfg, bucketOf(s.bucketMap, cat, sub))
+/** 轉入證券戶／儲蓄帳戶的錢算在哪一格；原本的格子刪掉且改放到「花」的格子時不計入預算 */
+export function saveSlot(cfg: BudgetCfg | undefined, kind: 'invest' | 'goal'): Bucket | null {
+  const k = resolveSlot(cfg, kind)
+  return k !== 'none' && SAVE_BUCKETS.includes(k) ? k : null
+}
+export function moveBucket(cfg: BudgetCfg, k: Bucket, dir: -1 | 1): BudgetCfg {
+  const order = visibleBuckets(cfg)
+  const i = order.indexOf(k), j = i + dir
+  if (i < 0 || j < 0 || j >= order.length) return cfg
+  ;[order[i], order[j]] = [order[j], order[i]]
+  return { ...cfg, order }
+}
+/** 刪掉一格：項目與比例都移到 to；選「不列入預算」時比例空出來，由使用者重新分配 */
+export function removeBucket(cfg: BudgetCfg, k: Bucket, to: Slot): BudgetCfg {
+  const vis = visibleBuckets(cfg)
+  if (vis.length <= 1 || !vis.includes(k) || to === k || (to !== 'none' && !vis.includes(to))) return cfg
+  const pct = pctOf(cfg)
+  const moved = pct[k]
+  pct[k] = 0
+  if (to !== 'none') pct[to] += moved
+  return { ...cfg, order: vis.filter((x) => x !== k), pct, removed: { ...(cfg.removed ?? {}), [k]: { to, pct: moved } } }
+}
+/** 加回來：排在最後，原本歸在這格的項目會回來；比例能還原就還原，不夠就從 0 開始 */
+export function restoreBucket(cfg: BudgetCfg, k: Bucket): BudgetCfg {
+  const r = cfg.removed?.[k]
+  if (!r) return cfg
+  const pct = pctOf(cfg)
+  const vis = visibleBuckets(cfg)
+  const to = resolveSlot(cfg, r.to)
+  if (to !== 'none' && pct[to] >= r.pct) { pct[to] -= r.pct; pct[k] = r.pct }
+  else pct[k] = to === 'none' ? Math.max(0, Math.min(r.pct, 100 - vis.reduce((x, b) => x + pct[b], 0))) : 0
+  const removed = { ...cfg.removed }
+  delete removed[k]
+  return { ...cfg, order: [...vis, k], pct, removed }
+}
+/** 把一組完整的 7 格比例套到目前的格子（刪掉的格子併到它的去處） */
+export function foldPct(cfg: BudgetCfg | undefined, base: Record<Bucket, number>): Record<Bucket, number> {
+  const out = Object.fromEntries(BUCKETS.map((k) => [k, 0])) as Record<Bucket, number>
+  for (const k of BUCKETS) { const to = resolveSlot(cfg, k); if (to !== 'none') out[to] += base[k] }
+  return out
+}
+function pctOf(cfg?: BudgetCfg): Record<Bucket, number> {
+  const pct = { ...DEFAULT_PCT, ...(cfg?.pct ?? {}) }
+  for (const k of BUCKETS) if (cfg?.removed?.[k]) pct[k] = 0
+  return pct
+}
+/** 一筆支出歸在哪一格（不管格子有沒有被刪掉）：專案標籤有指定就整趟跟著走，否則看分類 */
+const ownSlotOfTx = (s: AppState, t: Tx): Slot =>
   (t.project ? s.projectMap?.[t.project] : undefined) ?? bucketOf(s.bucketMap, t.category, t.sub)
+export const slotOfTx = (s: AppState, t: Tx): Slot => resolveSlot(s.budgetCfg, ownSlotOfTx(s, t))
 /** 總覽「本月概況」：固定開銷、照顧與分享（固定以外的支出）合計，以及照顧與分享最常出現的分類（依筆數） */
 export function monthCare(s: AppState, month: string, top = 4) {
   let fixed = 0
@@ -605,7 +669,7 @@ export function monthCare(s: AppState, month: string, top = 4) {
     if (t.type !== 'expense' || monthOf(t.date) !== month) continue
     const amt = myAmount(t)
     const cat = t.category ?? '其他'
-    if (slotOfTx(s, t) === 'fixed') { fixed += amt; continue }
+    if (ownSlotOfTx(s, t) === 'fixed') { fixed += amt; continue }
     care += amt
     const row = tags.get(cat) ?? { label: cat, emoji: catMeta(cat).emoji, count: 0, amount: 0 }
     row.count++
@@ -642,7 +706,7 @@ export function savingsIn(s: AppState, start: string, end: string) {
 
 export const lastDayOfMonth = (m: string) => `${m}-${String(new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 0)).getUTCDate()).padStart(2, '0')}`
 
-export const bucketPct = (s: AppState): Record<Bucket, number> => ({ ...DEFAULT_PCT, ...(s.budgetCfg?.pct ?? {}) })
+export const bucketPct = (s: AppState): Record<Bucket, number> => pctOf(s.budgetCfg)
 
 /** 某月 7 格預算狀態（預設依刷卡日；分帳只算自己的份額）。額度＝每月收入 × 比例。
  *  投資／人生目標：存入越多越好；但歸到這格的支出（例如旅遊）超過額度時仍算超支。 */
@@ -650,10 +714,11 @@ export function bucketStatus(s: AppState, month: string, mode: StatMode = 'spend
   const R = rangeStats(s, `${month}-01`, lastDayOfMonth(month), mode)
   const income = incomeEstimate(s).value
   const pct = bucketPct(s)
-  const rows = BUCKETS.map((key) => {
+  const savedIn = (key: Bucket) => (['invest', 'goal'] as const).reduce((x, a) => x + (saveSlot(s.budgetCfg, a) === key ? R.saving.to[a] : 0), 0)
+  const rows = visibleBuckets(s.budgetCfg).map((key) => {
     const save = SAVE_BUCKETS.includes(key)
     const spent = R.buckets[key]
-    const saved = key === 'invest' || key === 'goal' ? R.saving.to[key] : 0
+    const saved = savedIn(key)
     const used = spent + saved
     const limit = Math.round((income * pct[key]) / 100)
     const over = save && spent > limit

@@ -214,7 +214,7 @@ export function Analytics({ onOpenProject }: { onOpenProject: (p: string) => voi
                   onChange={setByGroup}
                   options={[
                     { value: 'cat', label: '10 類' },
-                    { value: 'group', label: '七格' },
+                    { value: 'group', label: '預算格' },
                   ]}
                 />
               )}
@@ -373,7 +373,7 @@ function TypeSplit({ income, expense, R, byGroup, dim, single, onChooseGroup }: 
                       onChange={onChooseGroup}
                       options={[
                         { value: 'cat', label: '10 類' },
-                        { value: 'group', label: '七格' },
+                        { value: 'group', label: '預算格' },
                       ]}
                     />
                   )}

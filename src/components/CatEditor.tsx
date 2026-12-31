@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { CatDef } from '../types'
 import { BUCKET_META } from '../types'
 import { useStore } from '../store'
-import { bucketOf } from '../logic'
+import { slotOfCat } from '../logic'
 import { addCat, addSub, deleteCat, deleteSub, hideSub, mergeCat, moveCat, moveSub, patchCat, renameCat, reorderSub, restoreDefaults, usedCount } from '../catops'
 import type { OpResult } from '../catops'
 import { BucketSelect } from './Budget'
@@ -28,7 +28,7 @@ export function CatManager() {
     <>
       <div className="set-group">
         {expCats.map((c) => {
-          const g = bucketOf(state.bucketMap, c.key)
+          const g = slotOfCat(state, c.key)
           const n = usedCount(state, c.key)
           return (
             <button key={c.key} className={`set-row cat-row ${c.hidden ? 'is-hidden' : ''}`} onClick={() => setOpen(c.key)} aria-label={`編輯分類 ${c.key}`}>
@@ -68,7 +68,7 @@ function CatEdit({ cat, back, onRenamed, run }: { cat: CatDef; back: () => void;
   const [del, setDel] = useState(false)
   const [delTo, setDelTo] = useState('')
   const idx = expCats.findIndex((c) => c.key === cat.key)
-  const g = bucketOf(state.bucketMap, cat.key)
+  const g = slotOfCat(state, cat.key)
   const count = usedCount(state, cat.key)
   const others = expCats.filter((c) => c.key !== cat.key)
 
@@ -98,7 +98,7 @@ function CatEdit({ cat, back, onRenamed, run }: { cat: CatDef; back: () => void;
           <input value={name} maxLength={10} onChange={(e) => setName(e.target.value)} aria-label="分類名稱" />
           <button className="btn small primary" disabled={!name.trim() || name.trim() === cat.key} onClick={rename}>改名</button>
         </div>
-        <p className="muted tiny">改名會同步更新 {count} 筆紀錄、上限、記帳預設值、常用項目與七格歸類。</p>
+        <p className="muted tiny">改名會同步更新 {count} 筆紀錄、上限、記帳預設值、常用項目與預算歸類。</p>
       </div>
 
       <div className="set-group-h">圖示</div>
@@ -134,7 +134,7 @@ function CatEdit({ cat, back, onRenamed, run }: { cat: CatDef; back: () => void;
       <div className="set-group-h">子分類（{cat.subs.length}）</div>
       <div className="set-group">
         {cat.subs.map((sb, i) => {
-          const sg = bucketOf(state.bucketMap, cat.key, sb)
+          const sg = slotOfCat(state, cat.key, sb)
           const hid = cat.hiddenSubs?.includes(sb)
           const n = usedCount(state, cat.key, sb)
           return (

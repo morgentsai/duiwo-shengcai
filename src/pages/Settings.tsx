@@ -3,7 +3,7 @@ import { RecurSettings } from '../components/RecurSettings'
 import type { ReactNode } from 'react'
 import type { Account, AccountKind } from '../types'
 import { useStore } from '../store'
-import { fmtTaipei, money, resolvePrefs, uid } from '../logic'
+import { fmtTaipei, money, resolvePrefs, uid, visibleBuckets } from '../logic'
 import { EntryPrefsCard } from '../components/EntryPrefs'
 import { BucketMapSettings, BucketNameSettings, BucketPctSettings, BudgetSettings, ProjectSlotSettings } from '../components/Budget'
 import { DataCard, DemoCard, SyncCard, TemplateCard } from '../components/SettingsCards'
@@ -14,7 +14,7 @@ import { BankBadge, Segmented } from '../components/ui'
 import { Avatar, ProfileCard, useProfile } from '../components/Profile'
 import { IconChevron, IconChevronL, IconStar } from '../components/icons'
 
-export const APP_VERSION = '3.15.0'
+export const APP_VERSION = '3.16.0'
 export type SettingsSub = 'profile' | 'prefs' | 'budget' | 'accounts' | 'cats' | 'recur' | 'sync' | 'data' | 'demo' | 'about'
 export const SETTINGS_TITLES: Record<SettingsSub, string> = {
   profile: '個人檔案', prefs: '記帳預設值', budget: '預算與歸類', accounts: '帳戶與信用卡', cats: '分類與子分類', recur: '週期性支出',
@@ -55,7 +55,7 @@ export function Settings({ sub, go }: { sub?: SettingsSub; go: (sub?: SettingsSu
       <div className="set-group-h">記帳</div>
       <div className="set-group">
         <Row icon="✍️" color="#0A84FF" title="記帳預設值" detail={pay} onClick={() => go('prefs')} />
-        <Row icon="🎯" color="#34C759" title="預算與歸類" detail={limits ? `七格・${limits} 個上限` : '七格'} onClick={() => go('budget')} />
+        <Row icon="🎯" color="#34C759" title="預算與歸類" detail={`${visibleBuckets(state.budgetCfg).length} 格${limits ? `・${limits} 個上限` : ''}`} onClick={() => go('budget')} />
         <Row icon="🗂️" color="#FF9F0A" title="分類與子分類" detail={`支出 ${expCats.length}・收入 ${incCats.length}`} onClick={() => go('cats')} />
         <Row icon="🔁" color="#FF9F0A" title="週期性支出" detail={`${(state.recurs ?? []).length} 條規則`} onClick={() => go('recur')} />
       </div>

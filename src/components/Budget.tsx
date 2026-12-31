@@ -5,6 +5,7 @@ import { useStore } from '../store'
 import { foldPct, isSaveBucket, jarDeposits, moveBucket, saveSources, projectList, removeBucket, resolveSlot, restoreBucket, saveSlot, slotOfCat, visibleBuckets, slotOfTx, bucketPct, bucketStatus, budgetLimits, budgetStatus, incomeEstimate, isSavingAcc, lastDayOfMonth, money, monthLabel, myAmount, quickKey, shiftMonth, thisMonth } from '../logic'
 import type { BudgetLevel } from '../logic'
 import { Field, Segmented, Sheet } from './ui'
+import { IconChevron } from './icons'
 import { TxRow } from './TxRow'
 
 type Row = { key: string; spent: number; limit: number; remain: number; ratio: number; level: BudgetLevel }
@@ -165,7 +166,7 @@ function BucketDetail({ k, month, onClose, onOpenTx }: { k: Bucket; month: strin
         ? <div className="tx-list">{list.map((t) => <TxRow key={t.id} t={t} showDate onClick={onOpenTx ? () => { onClose(); onOpenTx(t) } : undefined} />)}</div>
         : <p className="muted small">{byCat.length ? '撲滿的存入紀錄在「資產 → 撲滿」。' : '這個月這一格還沒有紀錄。'}</p>}
       <p className="muted tiny">
-        {saveBucket ? '哪些存款算在這裡，可以在「存錢算進哪一格」選。' : '分帳只算你自己的份額。'}
+        {saveBucket ? '哪些存款算在這裡，可以在設定點這一格來選。' : '分帳只算你自己的份額。'}
         放錯格了？到 <a className="link" href="#settings/budget" onClick={onClose}>設定 → 預算與歸類</a> 調整。
       </p>
     </Sheet>
@@ -256,77 +257,129 @@ function PctForm() {
   )
 }
 
-/** 設定：7 格的名稱與圖示（留空＝用預設） */
+/** 設定：格子清單。點一格編輯圖示、名稱、花費／存錢；右上切換排序 */
 export function BucketNameSettings() {
   const { state, setBudgetCfg, flash } = useStore()
   const cfg: BudgetCfg = state.budgetCfg ?? {}
   const keys = visibleBuckets(cfg)
   const gone = BUCKETS.filter((k) => cfg.removed?.[k])
+  const pct = bucketPct(state)
+  const src = saveSources(state)
+  const [edit, setEdit] = useState<Bucket | null>(null)
   const [del, setDel] = useState<Bucket | null>(null)
-  const now = () => Object.fromEntries(BUCKETS.map((k) => [k, { emoji: BUCKET_META[k].emoji, label: BUCKET_META[k].label }])) as Record<Bucket, { emoji: string; label: string }>
-  const [draft, setDraft] = useState(now)
-  const labels = BUCKETS.map((k) => draft[k].label.trim() || DEFAULT_BUCKET_META[k].label)
-  const shown = keys.map((k) => labels[BUCKETS.indexOf(k)])
-  const dup = shown.find((l, i) => shown.indexOf(l) !== i)
-  const save = () => {
-    const names: NonNullable<BudgetCfg['names']> = {}
-    for (const k of BUCKETS) {
-      const d = DEFAULT_BUCKET_META[k], label = draft[k].label.trim(), emoji = draft[k].emoji.trim()
-      const n = { ...(label && label !== d.label ? { label } : {}), ...(emoji && emoji !== d.emoji ? { emoji } : {}) }
-      if (Object.keys(n).length) names[k] = n
-    }
-    setBudgetCfg({ ...cfg, names })
-    setDraft(Object.fromEntries(BUCKETS.map((k, i) => [k, { emoji: draft[k].emoji.trim() || DEFAULT_BUCKET_META[k].emoji, label: labels[i] }])) as typeof draft)
-    flash('已儲存名稱')
-  }
-  const setKind = (k: Bucket, v: 'spend' | 'save') => {
-    const next: BudgetCfg = { ...cfg, kind: { ...(cfg.kind ?? {}), [k]: v } }
-    setBudgetCfg(next)
-    const m = BUCKET_META[k]
-    if (v === 'save' && !saveSources(state).some((a) => saveSlot(next, a.key) === k)) flash(`「${m.label}」改成存錢，請到下面選哪些存款算在這裡`)
-    else flash(`「${m.label}」改成${v === 'save' ? '存錢' : '花費'}`)
-  }
+  const [sorting, setSorting] = useState(false)
   const restore = (k: Bucket) => {
     const next = restoreBucket(cfg, k)
     setBudgetCfg(next)
     flash(next.pct?.[k] ? `已加回「${BUCKET_META[k].label}」` : `已加回「${BUCKET_META[k].label}」，請到「分配比例」給它額度`)
   }
-  const edit = (k: Bucket, p: { emoji?: string; label?: string }) => setDraft({ ...draft, [k]: { ...draft[k], ...p } })
+  const sub = (k: Bucket) => {
+    if (!isSaveBucket(cfg, k)) return '花費'
+    const from = src.filter((a) => saveSlot(cfg, a.key) === k).map((a) => a.label)
+    return from.length ? `存錢・${from.join('、')}` : '存錢・還沒選哪些存款算在這裡'
+  }
   return (
     <section className="card prefs-card" id="bucket-names">
-      <div className="card-head"><h2>格子名稱與順序</h2></div>
-      <p className="muted small">圖示和名稱改完要按「儲存名稱」。其他按了馬上生效：↑ ↓ 調整順序、✕ 刪掉格子；「花費」看還剩多少，「存錢」看存了多少。</p>
-      <div className="limit-list">
-        {keys.map((k, i) => (
-          <div key={k} className="limit-row bname-row">
-            <input className="bname-emoji" value={draft[k].emoji} placeholder={DEFAULT_BUCKET_META[k].emoji} maxLength={12} onChange={(e) => edit(k, { emoji: e.target.value })} aria-label={`${DEFAULT_BUCKET_META[k].label} 圖示`} />
-            <input className="bname-label" value={draft[k].label} placeholder={DEFAULT_BUCKET_META[k].label} maxLength={8} onChange={(e) => edit(k, { label: e.target.value })} aria-label={`${DEFAULT_BUCKET_META[k].label} 名稱`} />
-            <span className="sort-btns bname-btns">
-              <button className="icon-btn" disabled={i === 0} onClick={() => setBudgetCfg(moveBucket(cfg, k, -1))} aria-label={`${BUCKET_META[k].label} 上移`}>↑</button>
-              <button className="icon-btn" disabled={i === keys.length - 1} onClick={() => setBudgetCfg(moveBucket(cfg, k, 1))} aria-label={`${BUCKET_META[k].label} 下移`}>↓</button>
-              <button className="icon-btn" disabled={keys.length <= 1} onClick={() => setDel(k)} aria-label={`刪除 ${BUCKET_META[k].label}`}>✕</button>
-            </span>
-            <div className="bname-kind">
-              <Segmented value={isSaveBucket(cfg, k) ? 'save' : 'spend'} onChange={(v) => setKind(k, v)} options={[{ value: 'spend', label: '💸 花費' }, { value: 'save', label: '💰 存錢' }]} />
-            </div>
-          </div>
-        ))}
+      <div className="card-head">
+        <h2>我的格子</h2>
+        <button type="button" className="sort-toggle" onClick={() => setSorting(!sorting)}>{sorting ? '完成' : '調整順序'}</button>
       </div>
-      {dup && <p className="small neg">「{dup}」重複了，請換一個名字。</p>}
-      <div className="jar-actions">
-        <button className="btn small primary" disabled={!!dup} onClick={save}>儲存名稱</button>
-        <button className="btn small ghost" onClick={() => setDraft(Object.fromEntries(BUCKETS.map((k) => [k, { emoji: DEFAULT_BUCKET_META[k].emoji, label: DEFAULT_BUCKET_META[k].label }])) as typeof draft)}>帶入預設名稱</button>
+      <div className="bk-list">
+        {keys.map((k, i) => {
+          const m = BUCKET_META[k]
+          const body = (
+            <>
+              <span className="bk-icon" style={{ background: `${m.color}2e` }}>{m.emoji}</span>
+              <span className="bk-text"><b>{m.label}</b><span className="muted tiny">{sub(k)}</span></span>
+            </>
+          )
+          return sorting ? (
+            <div key={k} className="bk-row">
+              {body}
+              <span className="sort-btns">
+                <button type="button" className="icon-btn" disabled={i === 0} onClick={() => setBudgetCfg(moveBucket(cfg, k, -1))} aria-label={`${m.label} 上移`}>↑</button>
+                <button type="button" className="icon-btn" disabled={i === keys.length - 1} onClick={() => setBudgetCfg(moveBucket(cfg, k, 1))} aria-label={`${m.label} 下移`}>↓</button>
+              </span>
+            </div>
+          ) : (
+            <button key={k} type="button" className="bk-row" onClick={() => setEdit(k)} aria-label={`編輯 ${m.label}`}>
+              {body}
+              <span className="bk-pct">{pct[k]}%</span>
+              <IconChevron className="chev" size={16} />
+            </button>
+          )
+        })}
       </div>
       {gone.length > 0 && (
-        <div className="bname-gone">
-          <p className="muted small">已刪除，點一下可以加回來：</p>
-          <div className="piggy-chips">
+        <div className="bk-gone">
+          <span className="muted tiny">已刪除，點一下加回來</span>
+          <div className="bk-chips">
             {gone.map((k) => <button key={k} className="chip" onClick={() => restore(k)}>＋ {BUCKET_META[k].emoji} {BUCKET_META[k].label}</button>)}
           </div>
         </div>
       )}
+      {edit && <BucketEdit k={edit} onClose={() => setEdit(null)} onDelete={keys.length > 1 ? () => { setDel(edit); setEdit(null) } : undefined} />}
       {del && <BucketDelete k={del} onClose={() => setDel(null)} />}
     </section>
+  )
+}
+
+/** 編輯一格：圖示、名稱、花費或存錢；存錢格順便選哪些存款算在這裡。按儲存才生效 */
+function BucketEdit({ k, onClose, onDelete }: { k: Bucket; onClose: () => void; onDelete?: () => void }) {
+  const { state, setBudgetCfg, flash } = useStore()
+  const cfg: BudgetCfg = state.budgetCfg ?? {}
+  const m = BUCKET_META[k], d = DEFAULT_BUCKET_META[k]
+  const src = saveSources(state)
+  const [emoji, setEmoji] = useState(m.emoji)
+  const [label, setLabel] = useState(m.label)
+  const [save, setSave] = useState(isSaveBucket(cfg, k))
+  const [from, setFrom] = useState(() => src.filter((a) => saveSlot(cfg, a.key) === k).map((a) => a.key))
+  const name = label.trim() || d.label
+  const dup = visibleBuckets(cfg).some((x) => x !== k && BUCKET_META[x].label === name)
+  const submit = () => {
+    const names = { ...(cfg.names ?? {}) }
+    const icon = emoji.trim() || d.emoji
+    const own = { ...(name !== d.label ? { label: name } : {}), ...(icon !== d.emoji ? { emoji: icon } : {}) }
+    if (Object.keys(own).length) names[k] = own
+    else delete names[k]
+    const saveMap = { ...(cfg.saveMap ?? {}) }
+    if (save) for (const a of src) {
+      if (from.includes(a.key)) saveMap[a.key] = k
+      else if (saveSlot(cfg, a.key) === k || (!saveMap[a.key] && a.key === 'savings' && k === 'goal')) saveMap[a.key] = 'none'
+    }
+    setBudgetCfg({ ...cfg, names, saveMap, kind: { ...(cfg.kind ?? {}), [k]: save ? 'save' : 'spend' } })
+    flash(`已儲存「${name}」`)
+    onClose()
+  }
+  return (
+    <Sheet open onClose={onClose} title="編輯格子" footer={<button className="btn primary" style={{ width: '100%' }} disabled={dup} onClick={submit}>儲存</button>}>
+      <div className="form-stack">
+        <div className="bk-hero">
+          <input className="bk-emoji" style={{ background: `${m.color}2e` }} value={emoji} placeholder={d.emoji} maxLength={12} onFocus={(e) => e.target.select()} onChange={(e) => setEmoji(e.target.value)} aria-label="圖示" />
+          <input className="bk-name" value={label} placeholder={d.label} maxLength={8} onChange={(e) => setLabel(e.target.value)} aria-label="名稱" />
+        </div>
+        {dup && <p className="small neg">已經有一格叫「{name}」了，請換一個名字。</p>}
+        <div className="bk-kinds" role="radiogroup" aria-label="花費或存錢">
+          <button type="button" role="radio" aria-checked={!save} className={!save ? 'on' : ''} onClick={() => setSave(false)}><b>花費</b><span>看這個月還剩多少</span></button>
+          <button type="button" role="radio" aria-checked={save} className={save ? 'on' : ''} onClick={() => setSave(true)}><b>存錢</b><span>看這個月存了多少</span></button>
+        </div>
+        {save && (
+          <div>
+            <span className="field-label">哪些存款算在這裡</span>
+            {src.length ? (
+              <div className="bk-chips">
+                {src.map((a) => {
+                  const on = from.includes(a.key)
+                  return <button key={a.key} type="button" className={`chip ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => setFrom(on ? from.filter((x) => x !== a.key) : [...from, a.key])}>{a.emoji} {a.label}</button>
+                })}
+              </div>
+            ) : <p className="muted small">還沒有證券戶、儲蓄帳戶或撲滿，可以先到「資產」頁新增撲滿。</p>}
+            {src.length > 0 && <p className="muted tiny">每種存款只會算在一格，在這裡選了就會從別格移過來。</p>}
+          </div>
+        )}
+        {onDelete && <button type="button" className="bk-del" onClick={onDelete}>刪除這一格</button>}
+      </div>
+    </Sheet>
   )
 }
 
@@ -357,7 +410,7 @@ function BucketDelete({ k, onClose }: { k: Bucket; onClose: () => void }) {
             {([...others, 'none'] as Slot[]).map((x) => <option key={x} value={x}>{BUCKET_META[x].emoji} {BUCKET_META[x].label}</option>)}
           </select>
         </Field>
-        <p className="muted small">{to === 'none' ? `這些花費不再佔預算，仍會算進總支出。空出來的 ${pct}% 要到上面的「分配比例」重新分配。` : `原本的 ${pct}% 會一起加到「${BUCKET_META[to].label}」。`}記帳紀錄都會保留，之後也可以加回來。</p>
+        <p className="muted small">{to === 'none' ? `這些花費不再佔預算，仍會算進總支出。空出來的 ${pct}% 要到「分配比例」重新分配。` : `原本的 ${pct}% 會一起加到「${BUCKET_META[to].label}」。`}記帳紀錄都會保留，之後也可以加回來。</p>
         {lost && <p className="small neg">注意：「{kinds.map((a) => a.label).join('、')}」的錢，之後不會顯示在預算進度裡。</p>}
       </div>
     </Sheet>
@@ -417,37 +470,6 @@ export function BucketMapSettings() {
           <p className="muted tiny">這些分類的花費不佔預算額度，但仍會算進總支出。</p>
         </details>
       )}
-    </section>
-  )
-}
-
-/** 設定：證券戶、儲蓄帳戶、每個撲滿存進去的錢，算進哪一個存錢格 */
-export function SaveSourceSettings() {
-  const { state, setBudgetCfg } = useStore()
-  const cfg: BudgetCfg = state.budgetCfg ?? {}
-  const keys = visibleBuckets(cfg).filter((k) => isSaveBucket(cfg, k))
-  const src = saveSources(state)
-  if (!keys.length) return null
-  return (
-    <section className="card prefs-card" id="save-map">
-      <div className="card-head"><h2>存錢算進哪一格</h2></div>
-      <p className="muted small">每個月存進下面這些地方的錢，要算進哪一個「存錢」格。改了馬上生效。</p>
-      {src.length ? (
-        <div className="limit-list">
-          {src.map((a) => {
-            const v = saveSlot(cfg, a.key) ?? 'none'
-            return (
-              <div key={a.key} className="limit-row">
-                <span className="limit-name">{a.emoji} {a.label}</span>
-                <select className="bucket-select" style={{ borderColor: BUCKET_META[v].color }} value={v} onChange={(e) => setBudgetCfg({ ...cfg, saveMap: { ...(cfg.saveMap ?? {}), [a.key]: e.target.value as Slot } })} aria-label={`${a.label} 算進哪一格`}>
-                  {keys.map((k) => <option key={k} value={k}>{BUCKET_META[k].emoji} {BUCKET_META[k].label}</option>)}
-                  <option value="none">🚫 不列入預算</option>
-                </select>
-              </div>
-            )
-          })}
-        </div>
-      ) : <p className="muted small">還沒有證券戶、儲蓄帳戶或撲滿。可以先到「資產」頁新增撲滿。</p>}
     </section>
   )
 }

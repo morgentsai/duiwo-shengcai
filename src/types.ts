@@ -173,6 +173,8 @@ export interface AppState {
   budgetCfg?: BudgetCfg
   /** 7 格預算：子分類（`分類|子分類`）或整個分類（`分類|*`）歸到哪一格；沒設定的用 DEFAULT_BUCKETS */
   bucketMap?: Record<string, Slot>
+  /** 專案標籤整趟放哪一格（例如出國放人生目標）；沒設定的依各筆的分類 */
+  projectMap?: Record<string, Slot>
   /** 舊版（v3.10 以前）三大類歸屬：保留不使用 */
   groupMap?: Record<string, string>
   /** 撲滿：預留給某個目標（旅遊、想買的東西）的錢，仍在原帳戶內 */
@@ -249,25 +251,31 @@ export function setBucketNames(names?: BudgetCfg['names']) {
 }
 export const SAVE_BUCKETS: Bucket[] = ['invest', 'goal']
 export const DEFAULT_PCT: Record<Bucket, number> = { fixed: 30, life: 20, family: 10, invest: 20, goal: 10, growth: 5, joy: 5 }
-/** 預設歸類：`分類|*` 是整個分類，`分類|子分類` 優先；都沒有的歸生活開銷 */
+/** 預設歸類：`分類|*` 是整個分類，`分類|子分類` 優先；都沒有的歸生活開銷。
+ *  固定＝房租、保險、交通、電信、訂閱；生活＝三餐、日用品；家人＝給爸媽、紅包、慶生；
+ *  成長＝課程、書；快樂＝聚餐、小旅行、想買的東西。出國這類大旅行用 projectMap 整趟改放人生目標。 */
 export const DEFAULT_BUCKETS: Record<string, Slot> = {
   '居家生活|房租水電': 'fixed',
+  '交通|*': 'fixed',
+  '醫療保健|保險費': 'fixed',
   '學習與3C|訂閱': 'fixed',
   '學習與3C|ai': 'fixed',
   '學習與3C|電話網路': 'fixed',
-  '醫療保健|保險費': 'fixed',
-  '交通|保險稅捐': 'fixed',
-  '交通|大眾運輸': 'fixed',
-  '交通|油錢': 'fixed',
+  '學習與3C|3C設備': 'joy',
+  '學習與3C|*': 'growth',
+  '餐飲食品|大餐': 'joy',
+  '服飾美容|保養品': 'life',
+  '服飾美容|剪髮理容': 'life',
+  '服飾美容|*': 'joy',
+  '休閒娛樂|*': 'joy',
+  '旅遊|*': 'joy',
   '家庭|*': 'family',
   '人情公益|孝養父母': 'family',
+  '人情公益|紅包': 'family',
   '人情公益|拜拜': 'family',
+  '人情公益|婚喪喜慶': 'life',
   '人情公益|社交活動': 'growth',
   '人情公益|*': 'joy',
-  '學習與3C|*': 'growth',
-  '休閒娛樂|*': 'joy',
-  '服飾美容|*': 'joy',
-  '旅遊|*': 'goal',
   '代購|*': 'none',
 }
 

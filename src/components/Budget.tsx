@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import type { Bucket, BudgetCfg, CatDef, Slot, Tx } from '../types'
 import { BUCKETS, BUCKET_META, DEFAULT_BUCKET_META, DEFAULT_PCT, catMeta } from '../types'
 import { useStore } from '../store'
-import { bucketOf, bucketPct, bucketStatus, budgetLimits, budgetStatus, incomeEstimate, isSavingAcc, lastDayOfMonth, money, monthLabel, myAmount, quickKey, shiftMonth, thisMonth } from '../logic'
+import { bucketOf, projectList, slotOfTx, bucketPct, bucketStatus, budgetLimits, budgetStatus, incomeEstimate, isSavingAcc, lastDayOfMonth, money, monthLabel, myAmount, quickKey, shiftMonth, thisMonth } from '../logic'
 import type { BudgetLevel } from '../logic'
 import { Segmented, Sheet } from './ui'
 import { TxRow } from './TxRow'
@@ -117,7 +117,7 @@ function BucketDetail({ k, month, onClose, onOpenTx }: { k: Bucket; month: strin
       if (t.date < start || t.date > end) continue
       if (t.type === 'expense') {
         const c = t.category ?? '其他'
-        if (bucketOf(state.bucketMap, c, t.sub) !== k) continue
+        if (slotOfTx(state, t) !== k) continue
         const v = myAmount(t)
         spent += v
         add(t.sub ? `${c}・${t.sub}` : c, catMeta(c).emoji, v)
@@ -336,6 +336,33 @@ export function BucketMapSettings() {
         </details>
       )}
       <p className="muted tiny">轉進證券戶的錢固定算「{BUCKET_META.invest.label}」，轉進儲蓄帳戶的錢固定算「{BUCKET_META.goal.label}」。</p>
+    </section>
+  )
+}
+
+/** 設定：有專案標籤的旅行或活動，整趟放在同一格 */
+export function ProjectSlotSettings() {
+  const { state, setProjectSlot, hidden } = useStore()
+  const list = projectList(state).filter((p) => p.expense > 0)
+  if (!list.length) return null
+  return (
+    <section className="card prefs-card" id="project-slots">
+      <div className="card-head"><h2>整趟旅行放哪一格</h2></div>
+      <p className="muted small">有專案標籤的花費，可以整趟指定一格。小旅行不用設；出國這種大旅行，選「{BUCKET_META.goal.emoji} {BUCKET_META.goal.label}」。</p>
+      <div className="limit-list">
+        {list.map((p) => {
+          const v = state.projectMap?.[p.project]
+          return (
+            <div key={p.project} className="limit-row">
+              <span className="limit-name">🏷️ {p.project}<span className="muted tiny bmap-diff">{p.first.slice(0, 7).replace('-', '/')}・{money(p.expense, hidden)}</span></span>
+              <select className="bucket-select" style={v ? { borderColor: BUCKET_META[v].color } : undefined} value={v ?? ''} onChange={(e) => setProjectSlot(p.project, (e.target.value || undefined) as Slot | undefined)} aria-label={`專案 ${p.project} 放在哪一格`}>
+                <option value="">依各筆分類</option>
+                {([...BUCKETS, 'none'] as Slot[]).map((k) => <option key={k} value={k}>{BUCKET_META[k].emoji} {BUCKET_META[k].label}</option>)}
+              </select>
+            </div>
+          )
+        })}
+      </div>
     </section>
   )
 }

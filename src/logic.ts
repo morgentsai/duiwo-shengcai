@@ -533,7 +533,7 @@ export function rangeStats(s: AppState, start: string, end: string, mode: StatMo
       if (s.accounts.find((a) => a.id === t.fromId)?.kind === 'card') tot.card += amt
       const k = t.category ?? '其他'
       expCat[k] = (expCat[k] ?? 0) + amt
-      const g = bucketOf(s.bucketMap, k, t.sub)
+      const g = slotOfTx(s, t)
       grp[g] += amt
       grpCat[g][k] = (grpCat[g][k] ?? 0) + amt
       const b = slotOf(d)
@@ -593,6 +593,9 @@ export function bucketOf(map: Record<string, Slot> | undefined, cat?: string, su
   const k = `${c}|${sub}`
   return (sub ? m[k] ?? DEFAULT_BUCKETS[k] : undefined) ?? m[`${c}|*`] ?? DEFAULT_BUCKETS[`${c}|*`] ?? 'life'
 }
+/** 一筆支出實際放哪一格：專案標籤有指定就整趟跟著走，否則看分類 */
+export const slotOfTx = (s: AppState, t: Tx): Slot =>
+  (t.project ? s.projectMap?.[t.project] : undefined) ?? bucketOf(s.bucketMap, t.category, t.sub)
 /** 總覽「本月概況」：固定開銷、照顧與分享（固定以外的支出）合計，以及照顧與分享最常出現的分類（依筆數） */
 export function monthCare(s: AppState, month: string, top = 4) {
   let fixed = 0
@@ -602,7 +605,7 @@ export function monthCare(s: AppState, month: string, top = 4) {
     if (t.type !== 'expense' || monthOf(t.date) !== month) continue
     const amt = myAmount(t)
     const cat = t.category ?? '其他'
-    if (bucketOf(s.bucketMap, cat, t.sub) === 'fixed') { fixed += amt; continue }
+    if (slotOfTx(s, t) === 'fixed') { fixed += amt; continue }
     care += amt
     const row = tags.get(cat) ?? { label: cat, emoji: catMeta(cat).emoji, count: 0, amount: 0 }
     row.count++

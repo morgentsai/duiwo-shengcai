@@ -347,6 +347,13 @@ function useStoreValue() {
     if (bucketOf(m, c, sb === '*' ? undefined : sb) !== v) m[key] = v
     return { ...s, bucketMap: m }
   }), [commit])
+  /** 專案整趟放哪一格；不給 v＝依各筆的分類 */
+  const setProjectSlot = useCallback((project: string, v?: Slot) => commit((s) => {
+    const m = { ...(s.projectMap ?? {}) }
+    if (v) m[project] = v
+    else delete m[project]
+    return { ...s, projectMap: m }
+  }), [commit])
   const setBudget = useCallback((cat: string, v: number) => commit((s) => ({ ...s, budgets: { ...s.budgets, [cat]: v } })), [commit])
 
   /** 匯入外部記帳（AndroMoney CSV）：依 id 去重；applyBalances=false 時只當歷史紀錄，不動目前餘額 */
@@ -595,7 +602,7 @@ function useStoreValue() {
   return {
     state, hidden, setHidden, toast, flash,
     addTx, updateTx, deleteTx, runFlow, resetFlow,
-    upsertAccount, moveAccount, deleteAccount, cardStatement, upsertHolding, deleteHolding, setBudget, setBudgetCfg, setProfile, setBucket, setPrefs, addCustomCat, addCustomSub, removeCustomCat, removeCustomSub, expCats, pickCats, incCats, incPickCats, catOp, catEdit,
+    upsertAccount, moveAccount, deleteAccount, cardStatement, upsertHolding, deleteHolding, setBudget, setBudgetCfg, setProfile, setBucket, setProjectSlot, setPrefs, addCustomCat, addCustomSub, removeCustomCat, removeCustomSub, expCats, pickCats, incCats, incPickCats, catOp, catEdit,
     clearDemo, loadDemo, importState, importTxs, addTxs, deleteGroup, autopay, collect, collectFrom, setPersonGroup, addJar, deleteJar, moveJar,
     addRecur, removeRecur, runRecur,
     userEmail, syncStatus, syncError, lastSynced, signIn, signOut, syncNow,

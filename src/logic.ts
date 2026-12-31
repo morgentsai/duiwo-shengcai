@@ -610,11 +610,23 @@ export function resolveSlot(cfg: BudgetCfg | undefined, slot: Slot): Slot {
 }
 /** 分類／子分類實際顯示在哪一格（已處理刪掉的格子） */
 export const slotOfCat = (s: AppState, cat?: string, sub?: string): Slot => resolveSlot(s.budgetCfg, bucketOf(s.bucketMap, cat, sub))
-/** 轉入證券戶／儲蓄帳戶的錢算在哪一格；原本的格子刪掉且改放到「花」的格子時不計入預算 */
-export function saveSlot(cfg: BudgetCfg | undefined, kind: 'invest' | 'goal'): Bucket | null {
-  const k = resolveSlot(cfg, kind)
-  return k !== 'none' && SAVE_BUCKETS.includes(k) ? k : null
+export const isSaveBucket = (cfg: BudgetCfg | undefined, k: Bucket) => (cfg?.kind?.[k] ?? (SAVE_BUCKETS.includes(k) ? 'save' : 'spend')) === 'save'
+/** 存錢來源（broker／savings／`jar:id`）算在哪一格；沒指定或那格不是存錢格時不計入預算 */
+export function saveSlot(cfg: BudgetCfg | undefined, src: string): Bucket | null {
+  const own = cfg?.saveMap?.[src] ?? (src === 'broker' ? 'invest' : src === 'savings' ? 'goal' : 'none')
+  const k = resolveSlot(cfg, own)
+  return k !== 'none' && isSaveBucket(cfg, k) ? k : null
 }
+/** 目前有哪些存錢來源可以指定 */
+export function saveSources(s: AppState): { key: string; emoji: string; label: string }[] {
+  return [
+    ...(s.accounts.some((a) => a.kind === 'broker') ? [{ key: 'broker', emoji: '📈', label: '轉進證券戶' }] : []),
+    ...(s.accounts.some((a) => a.kind !== 'broker' && a.savings) ? [{ key: 'savings', emoji: '🏦', label: '轉進儲蓄帳戶' }] : []),
+    ...(s.jars ?? []).map((j) => ({ key: `jar:${j.id}`, emoji: j.emoji, label: `撲滿・${j.name}` })),
+  ]
+}
+/** 某段期間存進撲滿的紀錄（只算存入；取出花掉會另外記成支出） */
+export const jarDeposits = (s: AppState, start: string, end: string) => (s.jarLog ?? []).filter((e) => e.amount > 0 && e.date >= start && e.date <= end)
 export function moveBucket(cfg: BudgetCfg, k: Bucket, dir: -1 | 1): BudgetCfg {
   const order = visibleBuckets(cfg)
   const i = order.indexOf(k), j = i + dir
@@ -709,22 +721,26 @@ export const lastDayOfMonth = (m: string) => `${m}-${String(new Date(Date.UTC(Nu
 export const bucketPct = (s: AppState): Record<Bucket, number> => pctOf(s.budgetCfg)
 
 /** 某月 7 格預算狀態（預設依刷卡日；分帳只算自己的份額）。額度＝每月收入 × 比例。
- *  投資：存入越多越好；但歸到這格的支出（例如旅遊）超過額度時仍算超支。 */
+ *  花費格看花了多少、剩多少；存錢格只看存入多少，歸到這格的支出另外列出，不算進度。 */
 export function bucketStatus(s: AppState, month: string, mode: StatMode = 'spend') {
-  const R = rangeStats(s, `${month}-01`, lastDayOfMonth(month), mode)
+  const cfg = s.budgetCfg
+  const start = `${month}-01`, end = lastDayOfMonth(month)
+  const R = rangeStats(s, start, end, mode)
   const income = incomeEstimate(s).value
   const pct = bucketPct(s)
-  const savedIn = (key: Bucket) => (['invest', 'goal'] as const).reduce((x, a) => x + (saveSlot(s.budgetCfg, a) === key ? R.saving.to[a] : 0), 0)
-  const rows = visibleBuckets(s.budgetCfg).map((key) => {
-    const save = SAVE_BUCKETS.includes(key)
+  const savedTo: Partial<Record<Bucket, number>> = {}
+  const put = (src: string, v: number) => { const k = saveSlot(cfg, src); if (k) savedTo[k] = (savedTo[k] ?? 0) + v }
+  put('broker', R.saving.to.invest)
+  put('savings', R.saving.to.goal)
+  for (const e of jarDeposits(s, start, end)) put(`jar:${e.jarId}`, e.amount)
+  const rows = visibleBuckets(cfg).map((key) => {
+    const save = isSaveBucket(cfg, key)
     const spent = R.buckets[key]
-    const saved = savedIn(key)
-    const used = spent + saved
+    const saved = savedTo[key] ?? 0
     const limit = Math.round((income * pct[key]) / 100)
-    const over = save && spent > limit
-    const remain = limit - (over ? spent : used)
-    const level: BudgetLevel = save ? (over && limit ? 'over' : 'ok') : budgetLevel(spent, limit)
-    return { key, pct: pct[key], save, spent, saved, used, limit, remain, ratio: limit ? Math.max(0, over ? spent : used) / limit : 0, level, done: save && !over && limit > 0 && used >= limit }
+    const used = save ? saved : spent
+    const level: BudgetLevel = save ? 'ok' : budgetLevel(spent, limit)
+    return { key, pct: pct[key], save, spent, saved, limit, remain: limit - used, ratio: limit ? Math.max(0, used) / limit : 0, level, done: save && limit > 0 && saved >= limit }
   })
   return { income, rows }
 }

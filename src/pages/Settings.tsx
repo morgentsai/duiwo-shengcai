@@ -5,7 +5,7 @@ import type { Account, AccountKind } from '../types'
 import { useStore } from '../store'
 import { fmtTaipei, money, resolvePrefs, uid, visibleBuckets } from '../logic'
 import { EntryPrefsCard } from '../components/EntryPrefs'
-import { BucketMapSettings, BucketNameSettings, BucketPctSettings, BudgetSettings, ProjectSlotSettings } from '../components/Budget'
+import { BucketMapSettings, BucketNameSettings, BucketPctSettings, BudgetSettings, ProjectSlotSettings, SaveSourceSettings } from '../components/Budget'
 import { DataCard, DemoCard, SyncCard, TemplateCard } from '../components/SettingsCards'
 import { AccountEditor } from './Assets'
 import { CatManager } from '../components/CatEditor'
@@ -14,7 +14,7 @@ import { BankBadge, Segmented } from '../components/ui'
 import { Avatar, ProfileCard, useProfile } from '../components/Profile'
 import { IconChevron, IconChevronL, IconStar } from '../components/icons'
 
-export const APP_VERSION = '3.16.1'
+export const APP_VERSION = '3.17.0'
 export type SettingsSub = 'profile' | 'prefs' | 'budget' | 'accounts' | 'cats' | 'recur' | 'sync' | 'data' | 'demo' | 'about'
 export const SETTINGS_TITLES: Record<SettingsSub, string> = {
   profile: '個人檔案', prefs: '記帳預設值', budget: '預算與歸類', accounts: '帳戶與信用卡', cats: '分類與子分類', recur: '週期性支出',
@@ -103,6 +103,7 @@ function SubView({ sub, back }: { sub: SettingsSub; back: () => void }) {
         <>
           <BucketPctSettings />
           <BucketNameSettings />
+          <SaveSourceSettings />
           <BucketMapSettings />
           <ProjectSlotSettings />
           <h3 className="set-group-h">各分類花費上限（選填）</h3>

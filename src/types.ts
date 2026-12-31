@@ -214,6 +214,10 @@ export interface BudgetCfg {
   overrides?: Record<string, { cats?: Record<string, number>; total?: number }>
   /** 7 格預算的比例（%），合計 100；沒設定的用 DEFAULT_PCT */
   pct?: Record<Bucket, number>
+  /** 每格是花費（看餘額）還是存錢（看存了多少）；沒設定的用 SAVE_BUCKETS */
+  kind?: Partial<Record<Bucket, 'spend' | 'save'>>
+  /** 存錢來源算進哪一格：broker＝證券戶、savings＝儲蓄帳戶、`jar:撲滿id` */
+  saveMap?: Record<string, Slot>
   /** 格子的顯示順序；沒寫到的排在後面 */
   order?: Bucket[]
   /** 刪掉的格子：裡面的項目改算到 to 那一格，pct＝刪除時一起移過去的比例（加回來時還原） */
@@ -228,7 +232,7 @@ export interface BudgetCfg {
   ratio?: { needs: number; wants: number; savings: number }
 }
 
-/** 7 格預算。invest 是「存」的格子（轉入證券戶的錢算這裡）；其他都是「花」的格子，看餘額 */
+/** 7 格預算。每格可設成「花費」（看餘額）或「存錢」（看存了多少），預設只有 invest 是存錢 */
 export type Bucket = 'fixed' | 'life' | 'family' | 'invest' | 'goal' | 'growth' | 'joy'
 /** 一項支出放的位置：7 格之一，或 none＝不列入預算（例如代購） */
 export type Slot = Bucket | 'none'
@@ -253,6 +257,7 @@ export function setBucketNames(names?: BudgetCfg['names']) {
   })) as Record<Bucket, BucketMeta>
   BUCKET_META = { ...own, none: DEFAULT_BUCKET_META.none }
 }
+/** 預設的存錢格（使用者可用 budgetCfg.kind 改） */
 export const SAVE_BUCKETS: Bucket[] = ['invest']
 export const DEFAULT_PCT: Record<Bucket, number> = { fixed: 30, life: 20, family: 10, invest: 20, goal: 10, growth: 5, joy: 5 }
 /** 預設歸類：`分類|*` 是整個分類，`分類|子分類` 優先；都沒有的歸生活開銷。

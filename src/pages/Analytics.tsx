@@ -4,9 +4,9 @@ import type { Slot, Tx } from '../types'
 import { BUCKETS, BUCKET_META, catMeta } from '../types'
 import { useStore } from '../store'
 import { BudgetFull } from '../components/Budget'
-import { drillTxs, money, myAmount, rankBy, monthLabel, rangeStats, netWorthHistory, projectList, shiftMonth, thisMonth, todayStr } from '../logic'
+import { drillTxs, investDelta, money, myAmount, rankBy, monthLabel, rangeStats, netWorthHistory, projectList, shiftMonth, thisMonth, todayStr } from '../logic'
 import { Money, Segmented, Sheet } from '../components/ui'
-import { Donut, IOChart, TotalOverview, NetWorthChart, RankBars, TrendChart } from '../components/charts'
+import { Donut, INVEST_COLOR, IOChart, TotalOverview, NetWorthChart, RankBars, TrendChart } from '../components/charts'
 import { TxRow } from '../components/TxRow'
 import { IconChevron, IconChevronL } from '../components/icons'
 
@@ -24,7 +24,7 @@ const mondayOf = (d: string) => {
 const DIM_LABEL: Record<ExpDim, string> = { cat: '分類', project: '專案', account: '帳戶' }
 const lastDayOf = (m: string) => `${m}-${String(new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 0)).getUTCDate()).padStart(2, '0')}`
 
-type Pick = { type: 'expense' | 'income'; key: string; slot?: Slot }
+type Pick = { type: 'expense' | 'income'; key: string; slot?: Slot } | { type: 'invest' }
 
 export function Analytics({ onOpenProject, onOpenTx }: { onOpenProject: (p: string) => void; onOpenTx: (t: Tx) => void }) {
   const s = useStore()
@@ -134,7 +134,7 @@ export function Analytics({ onOpenProject, onOpenTx }: { onOpenProject: (p: stri
       {kind === 'all' && (
         <section className="card">
           <div className="card-head"><h2>總計</h2><span className="muted small">{rangeLabel}</span></div>
-          <TotalOverview income={R.income} expense={R.expense} onPick={setKind} />
+          <TotalOverview income={R.income} expense={R.expense} invest={R.invest} onPick={(k) => (k === 'invest' ? setPick({ type: 'invest' }) : setKind(k))} />
         </section>
       )}
 
@@ -143,13 +143,13 @@ export function Analytics({ onOpenProject, onOpenTx }: { onOpenProject: (p: stri
         <div className="mode-sum">
           {showInc && <div><span className="muted small">收入 · {R.nInc} 筆</span><Money v={R.income} className="strong pos" /></div>}
           {showExp && <div><span className="muted small">{mode === 'spend' ? '支出' : '實際流出'} · {R.nExp} 筆</span><Money v={R.expense} className="strong" /></div>}
+          {kind === 'all' && <div><span className="muted small">投資</span><Money v={R.invest} className="strong" /></div>}
           {kind === 'all' && <div><span className="muted small">結餘</span><Money v={R.net} sign className={`strong ${R.net >= 0 ? 'pos' : 'neg'}`} /></div>}
-          {kind === 'all' && <div><span className="muted small">🐷 投資入金（儲蓄）</span><Money v={R.invest} className="strong pos" /></div>}
           {showExp && <div><span className="muted small">其中信用卡</span><Money v={R.card} /></div>}
         </div>
         <p className="hint">
           {mode === 'spend'
-            ? '支出依刷卡／消費日期；分帳只算你自己的份額。帳戶之間的轉帳、還卡費、代墊與領現不計入收支。'
+            ? '支出依刷卡／消費日期；分帳只算你自己的份額。投資（轉進證券戶或儲蓄帳戶）不算消費，但會從結餘扣掉；其他轉帳、還卡費、代墊與領現不計入。'
             : '信用卡消費改算在帳單扣款日，現金與銀行支出照日期；分帳只算你自己的份額。'}
         </p>
       </section>
@@ -165,7 +165,7 @@ export function Analytics({ onOpenProject, onOpenTx }: { onOpenProject: (p: stri
         <section className="card list-card">
           <div className="card-head pad"><h2>逐月明細</h2><span className="muted small">點月份看細節</span></div>
           <div className="month-table">
-            <div className="mt-row head small muted"><span>月份（NT$）</span>{showInc && <span>收入</span>}{showExp && <span>支出</span>}{kind === 'all' && <span>結餘</span>}{kind === 'all' && <span>投資入金</span>}</div>
+            <div className="mt-row head small muted"><span>月份（NT$）</span>{showInc && <span>收入</span>}{showExp && <span>支出</span>}{kind === 'all' && <span>投資</span>}{kind === 'all' && <span>結餘</span>}</div>
             {R.series.filter((r) => r.income || r.expense || r.invest).map((r) => (
               <button
                 key={r.key}
@@ -175,8 +175,8 @@ export function Analytics({ onOpenProject, onOpenTx }: { onOpenProject: (p: stri
                 <span>{r.label}</span>
                 {showInc && <Money prefix={false} v={r.income} className="pos" />}
                 {showExp && <Money prefix={false} v={r.expense} />}
-                {kind === 'all' && <Money prefix={false} v={r.income - r.expense} sign className={r.income - r.expense >= 0 ? 'pos' : 'neg'} />}
                 {kind === 'all' && <Money prefix={false} v={r.invest} />}
+                {kind === 'all' && <Money prefix={false} v={r.income - r.expense - r.invest} sign className={r.income - r.expense - r.invest >= 0 ? 'pos' : 'neg'} />}
               </button>
             ))}
           </div>
@@ -227,6 +227,12 @@ export function Analytics({ onOpenProject, onOpenTx }: { onOpenProject: (p: stri
             {dim === 'cat' && byGroup === 'group'
               ? <GroupView R={R} center={single ? '本月支出' : '區間支出'} onPick={setPick} />
               : <Donut data={expData.cats} total={expData.total} center={single ? '本月支出' : '區間支出'} empty="這段期間沒有支出" onPick={(key) => setPick({ type: 'expense', key })} />}
+            {R.invest !== 0 && (
+              <button type="button" className="invest-note" onClick={() => setPick({ type: 'invest' })}>
+                <span>📈 另外投資<span className="muted tiny">不算消費，已從結餘扣掉</span></span>
+                <Money v={R.invest} className="strong" /><span className="chev-r">›</span>
+              </button>
+            )}
           </div>
         )}
         {kind !== 'all' && showInc && (
@@ -249,7 +255,7 @@ export function Analytics({ onOpenProject, onOpenTx }: { onOpenProject: (p: stri
         <section className="card">
           <div className="card-head">
             <h2>月收支</h2>
-            <span className="legend-inline small"><i className="dot" style={{ background: '#34C759' }} />收入 <i className="dot" style={{ background: '#FF9F0A' }} />支出</span>
+            <span className="legend-inline small"><i className="dot" style={{ background: '#34C759' }} />收入 <i className="dot" style={{ background: '#FF9F0A' }} />支出 <i className="dot" style={{ background: INVEST_COLOR }} />投資</span>
           </div>
           <IOChart data={hist} />
         </section>
@@ -265,21 +271,25 @@ export function Analytics({ onOpenProject, onOpenTx }: { onOpenProject: (p: stri
 /** 排行點一項 → 這段期間的每一筆；先看子分類合計，點一筆可編輯 */
 function RankDetail({ pick, q, label, onClose, onOpenTx }: { pick: Pick; q: { start: string; end: string; dim: ExpDim; mode: StatMode }; label: string; onClose: () => void; onOpenTx: (t: Tx) => void }) {
   const { state, hidden } = useStore()
-  const list = useMemo(() => drillTxs(state, { ...q, ...pick }), [state, q, pick])
-  const amt = (t: Tx) => (t.type === 'expense' ? myAmount(t) : t.amount)
+  const inv = pick.type === 'invest'
+  const list = useMemo(() => pick.type === 'invest'
+    ? state.txs.filter((t) => t.date >= q.start && t.date <= q.end && investDelta(state, t) !== 0).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))
+    : drillTxs(state, { ...q, ...pick }), [state, q, pick])
+  const amt = (t: Tx) => (inv ? investDelta(state, t) : t.type === 'expense' ? myAmount(t) : t.amount)
+  const accName = (id?: string) => state.accounts.find((a) => a.id === id)?.name ?? '帳戶'
   const total = list.reduce((x, t) => x + amt(t), 0)
   const subs = new Map<string, { v: number; n: number }>()
   for (const t of list) {
-    const k = q.dim === 'cat' ? t.sub || '未分子類' : `${catMeta(t.category).emoji} ${t.category ?? '其他'}`
+    const k = inv ? (amt(t) > 0 ? `存入 ${accName(t.toId)}` : `從 ${accName(t.fromId)} 轉出`) : q.dim === 'cat' ? t.sub || '未分子類' : `${catMeta(t.category).emoji} ${t.category ?? '其他'}`
     const r = subs.get(k) ?? { v: 0, n: 0 }
     subs.set(k, { v: r.v + amt(t), n: r.n + 1 })
   }
   const rows = [...subs].sort((a, b) => b[1].v - a[1].v)
   const cash = q.dim === 'cat' && q.mode === 'cash' && pick.type === 'expense'
   return (
-    <Sheet open onClose={onClose} title={`${q.dim === 'cat' ? `${catMeta(pick.key).emoji} ` : ''}${pick.key}・${label}`}>
+    <Sheet open onClose={onClose} title={pick.type === 'invest' ? `📈 投資・${label}` : `${q.dim === 'cat' ? `${catMeta(pick.key).emoji} ` : ''}${pick.key}・${label}`}>
       <div className="gd-total">
-        <span className="muted small">{pick.type === 'expense' ? '支出' : '收入'}{pick.slot ? `・${BUCKET_META[pick.slot].label}` : ''}</span>
+        <span className="muted small">{pick.type === 'invest' ? '淨投入' : pick.type === 'expense' ? '支出' : '收入'}{pick.type !== 'invest' && pick.slot ? `・${BUCKET_META[pick.slot].label}` : ''}</span>
         <span className="num big">{money(total, hidden)}</span>
         <span className="muted tiny">{list.length} 筆</span>
       </div>
@@ -295,7 +305,7 @@ function RankDetail({ pick, q, label, onClose, onOpenTx }: { pick: Pick; q: { st
       )}
       <h3 className="pref-h">明細</h3>
       <div className="tx-list">{list.map((t) => <TxRow key={t.id} t={t} showDate onClick={() => { onClose(); onOpenTx(t) }} />)}</div>
-      <p className="muted tiny">{pick.type === 'expense' ? '分帳只算你自己的份額。' : ''}{cash ? '這裡依扣款日統計，列出的是刷卡日期。' : ''}點一筆可以修改。</p>
+      <p className="muted tiny">{inv ? '轉進證券戶或儲蓄帳戶的錢，轉出來會扣回。銀行之間的轉帳不算。' : pick.type === 'expense' ? '分帳只算你自己的份額。' : ''}{cash ? '這裡依扣款日統計，列出的是刷卡日期。' : ''}點一筆可以修改。</p>
     </Sheet>
   )
 }
@@ -367,6 +377,7 @@ function ProjectsCard({ onOpen }: { onOpen: (p: string) => void }) {
 const TYPE_META: Record<string, { emoji: string; label: string; color: string }> = {
   income: { emoji: '💰', label: '收入', color: '#34C759' },
   expense: { emoji: '🧾', label: '支出', color: '#FF9F0A' },
+  invest: { emoji: '📈', label: '投資', color: INVEST_COLOR },
 }
 
 /** 全部模式：收入與支出一個圓環（色塊），點哪一塊再展開該類的明細排行 */
@@ -380,11 +391,13 @@ function TypeSplit({ income, expense, R, byGroup, dim, single, onChooseGroup, on
   const [open, setOpen] = useState<'income' | 'expense' | null>(null)
   /** 專案／帳戶維度直接展開明細，不用再點 */
   const isOpen = (k: 'income' | 'expense') => dim !== 'cat' || open === k
+  const invest = Math.max(0, R.invest)
   const data = [
     { key: 'expense', value: expense.total },
+    { key: 'invest', value: invest },
     { key: 'income', value: income.total },
   ].filter((d) => d.value > 0)
-  const total = expense.total + income.total
+  const total = expense.total + income.total + invest
   const label = (k: string) => TYPE_META[k]?.label ?? k
   return (
     <>
@@ -397,6 +410,18 @@ function TypeSplit({ income, expense, R, byGroup, dim, single, onChooseGroup, on
         empty="這段期間沒有收支"
       />
       <div className="grp-drill">
+        {invest > 0 && (
+          <div className="grp-drill-item">
+            <button className="total-row" onClick={() => onPick({ type: 'invest' })}>
+              <span className="total-row-top">
+                <span><b>📈 投資</b> - <Money v={invest} /></span>
+                <span className="num muted">{Math.round((invest / total) * 100)}%</span>
+                <span className="muted">›</span>
+              </span>
+              <span className="bar-track"><span className="bar-fill" style={{ width: `${(invest / total) * 100}%`, background: INVEST_COLOR, display: 'block' }} /></span>
+            </button>
+          </div>
+        )}
         {(['expense', 'income'] as const).map((k) => {
           const d = k === 'expense' ? expense : income
           const v = d.total

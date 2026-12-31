@@ -100,10 +100,13 @@ export function NetWorthChart({ data }: { data: { month: string; net: number }[]
   )
 }
 
-export function IOChart({ data }: { data: { month: string; income: number; expense: number }[] }) {
+/** 投資在各圖表的顏色 */
+export const INVEST_COLOR = '#C9973B'
+
+export function IOChart({ data }: { data: { month: string; income: number; expense: number; invest: number }[] }) {
   const { hidden } = useStore()
   const W = 340, H = 170, P = { t: 18, b: 26 }
-  const max = Math.max(1, ...data.flatMap((d) => [d.income, d.expense])) * 1.1
+  const max = Math.max(1, ...data.flatMap((d) => [d.income, d.expense + Math.max(0, d.invest)])) * 1.1
   const bw = 13
   const slot = W / data.length
   const h = (v: number) => (v / max) * (H - P.t - P.b)
@@ -115,7 +118,8 @@ export function IOChart({ data }: { data: { month: string; income: number; expen
           <g key={d.month}>
             <rect x={cx - bw - 1.5} y={H - P.b - h(d.income)} width={bw} height={h(d.income)} rx="3.5" fill="#34C759" />
             <rect x={cx + 1.5} y={H - P.b - h(d.expense)} width={bw} height={h(d.expense)} rx="3.5" fill="#FF9F0A" />
-            {!hidden && <text x={cx} y={Math.max(11, H - P.b - h(Math.max(d.income, d.expense)) - 5)} textAnchor="middle" className="axis">{kfmt(d.income - d.expense)}</text>}
+            {d.invest > 0 && <rect x={cx + 1.5} y={H - P.b - h(d.expense + d.invest)} width={bw} height={Math.max(0, h(d.invest) - 1)} rx="3.5" fill={INVEST_COLOR} />}
+            {!hidden && <text x={cx} y={Math.max(11, H - P.b - h(Math.max(d.income, d.expense + Math.max(0, d.invest))) - 5)} textAnchor="middle" className="axis">{kfmt(d.income - d.expense - d.invest)}</text>}
             <text x={cx} y={H - 8} textAnchor="middle" className="axis">{monthLabel(d.month, true)}</text>
           </g>
         )
@@ -260,7 +264,7 @@ export function Sankey({ nodes, links }: { nodes: FlowNode[]; links: FlowLink[] 
   )
 }
 
-const SERIES = { income: ['收入', '#34C759'], expense: ['支出', '#FF9F0A'], invest: ['投資入金', '#5E5CE6'] } as const
+const SERIES = { income: ['收入', '#34C759'], expense: ['支出', '#FF9F0A'], invest: ['投資', INVEST_COLOR] } as const
 type SKey = keyof typeof SERIES
 
 /** 收支趨勢：依區間長度自動以「日」或「月」為單位的分組長條圖 */
@@ -273,7 +277,7 @@ export function TrendChart({ series, keys }: { series: { key: string; label: str
   const max = Math.max(1, ...series.flatMap((d) => keys.map((k) => d[k])))
   const slot = (W - P.l - P.r) / n
   const bw = Math.max(2, Math.min(16, (slot - 4) / keys.length))
-  const y = (v: number) => P.t + (1 - v / max) * (H - P.t - P.b)
+  const y = (v: number) => P.t + (1 - Math.max(0, v) / max) * (H - P.t - P.b)
   const step = Math.ceil(n / 12)
   const i = hover
   const d = i !== null ? series[i] : null
@@ -332,16 +336,17 @@ export function RankBars({ data, color, empty, onPick }: { onPick?: (k: string) 
 const TOTAL_TYPES = [
   { key: 'income', label: '收入', color: '#5AC8FA' },
   { key: 'expense', label: '支出', color: '#FF6B5B' },
+  { key: 'invest', label: '投資', color: INVEST_COLOR },
 ] as const
 type TotalKey = (typeof TOTAL_TYPES)[number]['key']
 
-/** 「總計」總覽：收入／轉帳／支出 三類佔比圓環 + 收支結餘 + 可點進細看的進度條列 */
-export function TotalOverview({ income, expense, onPick }: { income: number; expense: number; onPick: (k: TotalKey) => void }) {
+/** 「總計」總覽：收入／支出／投資 佔比圓環 + 收支結餘 + 可點進細看的進度條列 */
+export function TotalOverview({ income, expense, invest, onPick }: { income: number; expense: number; invest: number; onPick: (k: TotalKey) => void }) {
   const { hidden } = useStore()
-  const vals: Record<TotalKey, number> = { income, expense }
-  const sum = income + expense
-  const rows = TOTAL_TYPES.map((t) => ({ ...t, value: vals[t.key], share: sum ? vals[t.key] / sum : 0 })).sort((a, b) => b.value - a.value)
-  const net = income - expense
+  const vals: Record<TotalKey, number> = { income, expense, invest: Math.max(0, invest) }
+  const sum = income + expense + vals.invest
+  const rows = TOTAL_TYPES.filter((t) => t.key !== 'invest' || vals.invest > 0).map((t) => ({ ...t, value: vals[t.key], share: sum ? vals[t.key] / sum : 0 })).sort((a, b) => b.value - a.value)
+  const net = income - expense - invest
   const pctTxt = (r: number) => `${(r * 100).toFixed(2)}%`
   const CX = 110, CY = 110, RO = 100, RI = 52
   const pt = (r: number, a: number) => [CX + r * Math.sin(a), CY - r * Math.cos(a)]
@@ -360,7 +365,7 @@ export function TotalOverview({ income, expense, onPick }: { income: number; exp
   }
   return (
     <div className="total-ov">
-      <svg viewBox="0 0 220 220" className="total-donut" role="img" aria-label="收入、轉帳、支出佔比">
+      <svg viewBox="0 0 220 220" className="total-donut" role="img" aria-label="收入、支出、投資佔比">
         {!sum && <circle cx={CX} cy={CY} r={(RO + RI) / 2} fill="none" stroke="#F2F2F7" strokeWidth={RO - RI} />}
         {slices.map((s) => (
           <path key={s.key} d={arc(s.a0, s.a1)} fill={s.color} stroke="#fff" strokeWidth={slices.length > 1 ? 1.5 : 0} style={{ cursor: 'pointer' }} onClick={() => onPick(s.key)}>
@@ -376,7 +381,7 @@ export function TotalOverview({ income, expense, onPick }: { income: number; exp
         <span className="strong">總計（收支結餘） -</span>
         <span className={`num strong ${net >= 0 ? 'pos' : 'neg'}`}>{money(net, hidden, { sign: true })}</span>
       </div>
-      <p className="muted tiny total-note">總計＝收入 − 支出。轉帳只是自己帳戶間移動，計入佔比但不計入總計；分帳只算你的份額。</p>
+      <p className="muted tiny total-note">結餘＝收入 − 支出 − 投資。投資是轉進證券戶或儲蓄帳戶的錢；一般轉帳只是自己帳戶間移動，不計入。</p>
       <div className="total-rows">
         {rows.map((r) => (
           <button key={r.key} className="total-row" onClick={() => onPick(r.key)}>

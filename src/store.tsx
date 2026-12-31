@@ -410,6 +410,21 @@ function useStoreValue() {
     [commit],
   )
 
+  /** 更正一筆存入的金額（0＝刪除這筆），撲滿餘額跟著調整，不會低於 0 */
+  const fixJarEntry = useCallback(
+    (id: string, amount: number) =>
+      commit((s) => {
+        const e = (s.jarLog ?? []).find((x) => x.id === id)
+        if (!e || e.amount <= 0 || amount < 0) return s
+        return {
+          ...s,
+          jars: (s.jars ?? []).map((j) => (j.id === e.jarId ? { ...j, balance: Math.max(0, j.balance + amount - e.amount) } : j)),
+          jarLog: amount ? (s.jarLog ?? []).map((x) => (x.id === id ? { ...x, amount } : x)) : (s.jarLog ?? []).filter((x) => x.id !== id),
+        }
+      }),
+    [commit],
+  )
+
   // ---------- 夢想購物清單 ----------
   /** 新增或更新；newJar 有值時一起建立撲滿並綁定 */
   const saveWish = useCallback(
@@ -644,7 +659,7 @@ function useStoreValue() {
     state, hidden, setHidden, toast, flash,
     addTx, updateTx, deleteTx, runFlow, resetFlow,
     upsertAccount, moveAccount, deleteAccount, cardStatement, upsertHolding, deleteHolding, setBudget, setBudgetCfg, setProfile, setBucket, setProjectSlot, setPrefs, addCustomCat, addCustomSub, removeCustomCat, removeCustomSub, expCats, pickCats, incCats, incPickCats, catOp, catEdit,
-    clearDemo, loadDemo, importState, importTxs, addTxs, deleteGroup, autopay, collect, collectFrom, setPersonGroup, addJar, deleteJar, moveJar, saveWish, deleteWish, moveWish, buyWish,
+    clearDemo, loadDemo, importState, importTxs, addTxs, deleteGroup, autopay, collect, collectFrom, setPersonGroup, addJar, deleteJar, moveJar, fixJarEntry, saveWish, deleteWish, moveWish, buyWish,
     addRecur, removeRecur, runRecur,
     userEmail, syncStatus, syncError, lastSynced, signIn, signOut, syncNow,
   }

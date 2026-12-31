@@ -274,7 +274,9 @@ export function monthStats(s: AppState, month: string, mode: StatMode = 'spend')
       byCat[k] = (byCat[k] ?? 0) + amt
     }
   }
-  return { income, expense, card, net: income - expense, byCat }
+  /** 淨投入證券戶／儲蓄帳戶的錢：不算消費，但已經不能花，結餘要扣掉 */
+  const invest = savingsIn(s, `${month}-01`, lastDayOfMonth(month)).net
+  return { income, expense, invest, card, net: income - expense - invest, byCat }
 }
 
 export interface Statement {
@@ -423,7 +425,7 @@ export function etfInvested(s: AppState, month: string, brokerId?: string) {
 export function netWorthHistory(s: AppState, n = 6) {
   const cur = thisMonth()
   const nowNet = totals(s).net
-  const out: { month: string; net: number; income: number; expense: number }[] = []
+  const out: { month: string; net: number; income: number; expense: number; invest: number }[] = []
   for (let i = n - 1; i >= 0; i--) {
     const m = shiftMonth(cur, -i)
     let after = 0
@@ -431,7 +433,7 @@ export function netWorthHistory(s: AppState, n = 6) {
       if (monthOf(t.date) > m) after += t.type === 'income' ? t.amount : t.type === 'expense' ? -myAmount(t) : 0
     }
     const st = monthStats(s, m)
-    out.push({ month: m, net: nowNet - after, income: st.income, expense: st.expense })
+    out.push({ month: m, net: nowNet - after, income: st.income, expense: st.expense, invest: st.invest })
   }
   return out
 }
@@ -552,11 +554,10 @@ export function rangeStats(s: AppState, start: string, end: string, mode: StatMo
         tot.nTr++
         const k = t.trade ? `證券${t.trade.kind === 'buy' ? '買進' : '賣出'}` : t.category ?? '一般轉帳'
         trCat[k] = (trCat[k] ?? 0) + t.amount
-        // 投資：入金到證券戶或儲蓄帳戶（非證券交易），不算支出
-        if (!t.trade && isSavingAcc(s.accounts.find((a) => a.id === t.toId)) && !isSavingAcc(s.accounts.find((a) => a.id === t.fromId))) {
-          tot.invest += t.amount
-          if (b) b.invest += t.amount
-        }
+        // 投資：淨投入證券戶或儲蓄帳戶（轉出算負），不算消費，但結餘要扣掉
+        const iv = investDelta(s, t)
+        tot.invest += iv
+        if (b) b.invest += iv
         const f = t.trade?.kind === 'sell' ? '持股' : name(t.fromId, t)
         const to = t.trade?.kind === 'buy' ? `持股 ${t.trade.symbol}` : name(t.toId)
         const key = `${f}→${to}`
@@ -570,7 +571,7 @@ export function rangeStats(s: AppState, start: string, end: string, mode: StatMo
   const rank = (o: Record<string, number>) => Object.entries(o).map(([key, value]) => ({ key, value })).sort((a, b) => b.value - a.value)
   return {
     ...tot,
-    net: tot.income - tot.expense,
+    net: tot.income - tot.expense - tot.invest,
     byDay,
     days: daysBetween(start, end),
     series: [...buckets.values()],
@@ -693,6 +694,12 @@ export function monthCare(s: AppState, month: string, top = 4) {
 }
 export const isSavingAcc = (a?: Account) => !!a && (a.kind === 'broker' || !!a.savings)
 
+/** 一筆轉帳讓證券戶／儲蓄帳戶多了多少錢（存入為正、轉出為負；其他為 0） */
+export function investDelta(s: AppState, t: Tx): number {
+  if (t.type !== 'transfer' || t.trade) return 0
+  const f = isSavingAcc(s.accounts.find((a) => a.id === t.fromId)), to = isSavingAcc(s.accounts.find((a) => a.id === t.toId))
+  return f === to ? 0 : to ? t.amount : -t.amount
+}
 /** 區間儲蓄：轉入證券戶（入金）或儲蓄帳戶的錢；從這些帳戶轉出到一般帳戶則扣回。
  *  證券買進／賣出是證券戶內部的動作（入金已算過），不重複計算；儲蓄從不算支出。 */
 export function savingsIn(s: AppState, start: string, end: string) {

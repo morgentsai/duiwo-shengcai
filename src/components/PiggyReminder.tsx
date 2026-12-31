@@ -15,7 +15,7 @@ const CELEBRATE = ['🎉', '✨', '💰', '🪙', '🌟']
 
 /** 月底結餘 → 撲滿：最後一天自動跳出一次；到隔月 3 日前，總覽都留一個小豬按鈕可以再打開 */
 export function PiggyReminder() {
-  const { state, moveJar } = useStore()
+  const { state, moveJar, fixJarEntry, flash } = useStore()
   const today = todayStr()
   const month = piggyMonth()
   const seenKey = `piggy-seen-${today}`
@@ -31,6 +31,9 @@ export function PiggyReminder() {
   const net = monthStats(state, month).net
   const remain = Math.max(0, hasBudget ? budget.limit - budget.spent : net)
   const label = `${Number(month.slice(5))} 月`
+  // 存進去的比現在算出來的結餘多（例如之後又花錢或補記投資），可以一鍵改正
+  const entry = log.find((e) => e.key === `surplus-${month}`)
+  const over = entry && entry.amount > remain ? entry : undefined
   return (
     <>
       {(done || remain > 0) && (
@@ -41,6 +44,12 @@ export function PiggyReminder() {
               ? <span className="pill green">已存入撲滿 ✓</span>
               : <button className="btn small primary" onClick={() => setOpen(true)}>存入撲滿</button>}
           </div>
+          {over && (
+            <div className="piggy-fix">
+              <span className="small">已存入 <Money v={over.amount} />，比結餘多了 <Money v={over.amount - remain} /></span>
+              <button className="btn small primary" onClick={() => { fixJarEntry(over.id, remain); flash('撲滿金額已更正') }}>{remain > 0 ? <>改成 <Money v={remain} /></> : '取消這筆'}</button>
+            </div>
+          )}
           {!done && <p className="tiny muted">確定不會再花錢了再存，{Number(shiftMonth(month, 1).slice(5))} 月 3 日前都可以。</p>}
         </section>
       )}
@@ -110,7 +119,7 @@ function PiggyBody({ label, remain, net, hasBudget, jars, alreadyDone, onClose, 
       <div className="piggy-wrap">
         <p className="small muted">來看看 {label}還剩多少！今天還會花錢的話，先按「晚點再存」，之後從總覽最上面再打開。</p>
         <div className="piggy-stats">
-          <div><span className="muted small">{label}結餘</span><Money v={net} sign className={net >= 0 ? 'pos' : 'neg'} /></div>
+          <div><span className="muted small">{label}結餘（已扣投資）</span><Money v={net} sign className={net >= 0 ? 'pos' : 'neg'} /></div>
           {hasBudget && <div><span className="muted small">預算還剩</span><Money v={remain} className="strong pos" /></div>}
         </div>
         <div className="piggy-stage">

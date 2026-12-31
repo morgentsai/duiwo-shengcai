@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { Jar } from '../types'
+import type { Jar, JarEntry } from '../types'
 import { expenseCats } from '../types'
 import { budgetStatus, resolvePrefs, thisMonth, todayStr } from '../logic'
 import { useStore } from '../store'
@@ -92,6 +92,7 @@ export function JarsCard() {
   const [adding, setAdding] = useState(false)
   const [act, setAct] = useState<{ jar: Jar; mode: 'in' | 'out' } | null>(null)
   const jars = state.jars ?? []
+  const [fix, setFix] = useState<JarEntry | null>(null)
   const nameOf = (id: string) => jars.find((j) => j.id === id)?.name ?? '撲滿'
   const recent = (state.jarLog ?? []).slice(0, 5)
 
@@ -131,17 +132,35 @@ export function JarsCard() {
         <div className="jar-log">
           <div className="small muted">最近紀錄</div>
           {recent.map((e) => (
-            <div key={e.id} className="row-split small">
+            <button key={e.id} type="button" className="row-split small jar-log-row" disabled={e.amount <= 0} onClick={() => setFix(e)}>
               <span>{e.date.slice(5)} {nameOf(e.jarId)}・{e.note}</span>
-              <span className={e.amount > 0 ? 'pos' : 'neg'}>{e.amount > 0 ? '+' : ''}<Money v={e.amount} /></span>
-            </div>
+              <span className={e.amount > 0 ? 'pos' : 'neg'}>{e.amount > 0 ? '+' : ''}<Money v={e.amount} />{e.amount > 0 && <span className="chev-r"> ›</span>}</span>
+            </button>
           ))}
         </div>
       )}
 
       <AddJarSheet open={adding} onClose={() => setAdding(false)} onAdd={addJar} />
+      {fix && <JarFixSheet e={fix} name={nameOf(fix.jarId)} onClose={() => setFix(null)} />}
       {act && <JarMoveSheet jar={act.jar} mode={act.mode} onClose={() => setAct(null)} />}
     </section>
+  )
+}
+
+/** 更正或刪除一筆存入，撲滿餘額跟著調整 */
+function JarFixSheet({ e, name, onClose }: { e: JarEntry; name: string; onClose: () => void }) {
+  const { fixJarEntry, flash } = useStore()
+  const [amount, setAmount] = useState(String(e.amount))
+  const value = toNum(amount)
+  const done = (v: number) => { fixJarEntry(e.id, v); flash(v ? '撲滿金額已更正' : '已刪除這筆存入'); onClose() }
+  return (
+    <Sheet open onClose={onClose} title="修改這筆存入" footer={<button className="btn primary" style={{ width: '100%' }} disabled={value <= 0} onClick={() => done(value)}>儲存</button>}>
+      <div className="form-stack">
+        <p className="small muted">{e.date.replace(/-/g, '/')} 存入「{name}」・{e.note}</p>
+        <Field label="金額"><input type="number" inputMode="numeric" value={amount} onChange={(x) => setAmount(x.target.value)} /></Field>
+        <button type="button" className="bk-del" onClick={() => done(0)}>刪除這筆存入</button>
+      </div>
+    </Sheet>
   )
 }
 

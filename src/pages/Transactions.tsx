@@ -90,9 +90,10 @@ export function Transactions({ onOpenTx, onNewTx, initialProject }: { onOpenTx: 
             <span className="month-title">{view === 'cal' ? month : monthLabel(month)}</span>
             <button className="icon-btn" disabled={isCur} onClick={() => changeMonth(shiftMonth(month, 1))} aria-label="下個月"><IconChevron size={20} /></button>
           </div>
-          <section className="card io-strip">
+          <section className={`card io-strip ${st.invest !== 0 ? 'four' : ''}`}>
             <div><span className="muted small">收入</span><Money v={st.income} className="pos strong" /></div>
             <div><span className="muted small">支出</span><Money v={st.expense} className="strong" /></div>
+            {st.invest !== 0 && <div><span className="muted small">投資</span><Money v={st.invest} className="strong" /></div>}
             <div><span className="muted small">結餘</span><Money v={st.net} className={`strong ${st.net < 0 ? 'neg' : ''}`} /></div>
           </section>
         </>

@@ -3,6 +3,7 @@ import type { Tx } from './types'
 import { StoreProvider, useStore } from './store'
 import { Overview } from './pages/Overview'
 import { Transactions } from './pages/Transactions'
+import { UpdateBar } from './components/UpdateBar'
 import { Assets } from './pages/Assets'
 import { Analytics } from './pages/Analytics'
 import { SETTINGS_TITLES, Settings } from './pages/Settings'
@@ -99,6 +100,7 @@ function Shell() {
         </div>
       </header>
 
+      <UpdateBar />
       {state.isDemo && (
         <div className="demo-bar">
           <span>👀 目前為<b>示範資料</b>，可隨意點按測試</span>

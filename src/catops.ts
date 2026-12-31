@@ -1,4 +1,4 @@
-import type { AppState, CatDef, Bucket, Tx } from './types'
+import type { AppState, CatDef, Slot, Tx } from './types'
 import { CATEGORIES, CUSTOM_COLOR_LIST, DEFAULT_BUCKETS, QUICK_PICKS, expenseCats } from './types'
 
 /**
@@ -115,7 +115,7 @@ function rewrite(s0: AppState, fromCat: string, fromSub: string | null, toCat: s
   }
   let bucketMap = s.bucketMap
   if (bucketMap) {
-    const g: Record<string, Bucket> = {}
+    const g: Record<string, Slot> = {}
     for (const [k, v] of Object.entries(bucketMap)) {
       const [c, sb] = k.split('|')
       if (c !== fromCat) { g[k] = v; continue }

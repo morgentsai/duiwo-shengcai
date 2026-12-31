@@ -172,7 +172,7 @@ export interface AppState {
   /** 花費上限的進階設定（選填）：總上限、子分類上限、單月覆寫。各分類每月上限仍存在 budgets */
   budgetCfg?: BudgetCfg
   /** 7 格預算：子分類（`分類|子分類`）或整個分類（`分類|*`）歸到哪一格；沒設定的用 DEFAULT_BUCKETS */
-  bucketMap?: Record<string, Bucket>
+  bucketMap?: Record<string, Slot>
   /** 舊版（v3.10 以前）三大類歸屬：保留不使用 */
   groupMap?: Record<string, string>
   /** 撲滿：預留給某個目標（旅遊、想買的東西）的錢，仍在原帳戶內 */
@@ -224,9 +224,11 @@ export interface BudgetCfg {
 
 /** 7 格預算。invest／goal 是「存」的格子：轉入證券戶算投資、轉入儲蓄帳戶算人生目標 */
 export type Bucket = 'fixed' | 'life' | 'family' | 'invest' | 'goal' | 'growth' | 'joy'
+/** 一項支出放的位置：7 格之一，或 none＝不列入預算（例如代購） */
+export type Slot = Bucket | 'none'
 export const BUCKETS: Bucket[] = ['fixed', 'life', 'family', 'invest', 'goal', 'growth', 'joy']
 type BucketMeta = { label: string; short: string; emoji: string; color: string }
-export const DEFAULT_BUCKET_META: Record<Bucket, BucketMeta> = {
+export const DEFAULT_BUCKET_META: Record<Slot, BucketMeta> = {
   fixed: { label: '固定開銷', short: '固定', emoji: '📌', color: '#8C7AA9' },
   life: { label: '生活開銷', short: '生活', emoji: '🍚', color: '#D9A46C' },
   family: { label: '家人與孝親', short: '家人', emoji: '🧧', color: '#C98A7E' },
@@ -234,19 +236,21 @@ export const DEFAULT_BUCKET_META: Record<Bucket, BucketMeta> = {
   goal: { label: '人生目標', short: '目標', emoji: '🏔️', color: '#6E9FA8' },
   growth: { label: '個人成長', short: '成長', emoji: '🌱', color: '#A9B665' },
   joy: { label: '快樂小金庫', short: '快樂', emoji: '🎈', color: '#E3B94F' },
+  none: { label: '不列入預算', short: '不列入', emoji: '🚫', color: '#C9C2B6' },
 }
 /** 目前顯示用的名稱與圖示（預設＋使用者自訂），由 store 更新 */
-export let BUCKET_META = DEFAULT_BUCKET_META
+export let BUCKET_META: Record<Slot, BucketMeta> = DEFAULT_BUCKET_META
 export function setBucketNames(names?: BudgetCfg['names']) {
-  BUCKET_META = Object.fromEntries(BUCKETS.map((k) => {
+  const own = Object.fromEntries(BUCKETS.map((k) => {
     const d = DEFAULT_BUCKET_META[k], n = names?.[k]
     return [k, { ...d, emoji: n?.emoji || d.emoji, label: n?.label || d.label, short: n?.label || d.short }]
   })) as Record<Bucket, BucketMeta>
+  BUCKET_META = { ...own, none: DEFAULT_BUCKET_META.none }
 }
 export const SAVE_BUCKETS: Bucket[] = ['invest', 'goal']
 export const DEFAULT_PCT: Record<Bucket, number> = { fixed: 30, life: 20, family: 10, invest: 20, goal: 10, growth: 5, joy: 5 }
 /** 預設歸類：`分類|*` 是整個分類，`分類|子分類` 優先；都沒有的歸生活開銷 */
-export const DEFAULT_BUCKETS: Record<string, Bucket> = {
+export const DEFAULT_BUCKETS: Record<string, Slot> = {
   '居家生活|房租水電': 'fixed',
   '學習與3C|訂閱': 'fixed',
   '學習與3C|ai': 'fixed',
@@ -264,6 +268,7 @@ export const DEFAULT_BUCKETS: Record<string, Bucket> = {
   '休閒娛樂|*': 'joy',
   '服飾美容|*': 'joy',
   '旅遊|*': 'goal',
+  '代購|*': 'none',
 }
 
 export type EntryMode = 'expense' | 'income' | 'transfer' | 'withdraw'

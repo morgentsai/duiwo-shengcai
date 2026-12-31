@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import type { Account, AppState, BudgetCfg, EntryPrefs, Bucket, Holding, JarEntry, PersonGroup, Profile, Recur, Tx } from './types'
+import type { Account, AppState, BudgetCfg, EntryPrefs, Slot, Holding, JarEntry, PersonGroup, Profile, Recur, Tx } from './types'
 import { setBucketNames, setCustomCats, visibleCats } from './types'
 import { incomeCatsOf } from './incomeCats'
 import { addCat as addCatOp, addSub as addSubOp, catsOf, deleteCat, deleteSub } from './catops'
@@ -340,7 +340,7 @@ function useStoreValue() {
   const setProfile = useCallback((patch: Partial<Profile>) => commit((s) => ({ ...s, profile: { ...(s.profile ?? {}), ...patch } })), [commit])
   const setBudgetCfg = useCallback((cfg: BudgetCfg) => commit((s) => ({ ...s, budgetCfg: cfg })), [commit])
   /** 7 格歸類（key＝`分類|子分類` 或 `分類|*`）：選到和沒個別設定時相同的格子，就拿掉個別設定，之後會跟著整個分類走 */
-  const setBucket = useCallback((key: string, v: Bucket) => commit((s) => {
+  const setBucket = useCallback((key: string, v: Slot) => commit((s) => {
     const m = { ...(s.bucketMap ?? {}) }
     delete m[key]
     const [c, sb] = key.split('|')

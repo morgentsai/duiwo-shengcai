@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import type { ExpDim, StatMode, TxKind } from '../logic'
-import type { Bucket } from '../types'
+import type { Slot } from '../types'
 import { BUCKETS, BUCKET_META, catMeta } from '../types'
 import { useStore } from '../store'
 import { BudgetFull } from '../components/Budget'
@@ -259,13 +259,13 @@ export function Analytics({ onOpenProject }: { onOpenProject: (p: string) => voi
 type RS = ReturnType<typeof rangeStats>
 /** 七格圓環＋可展開到各分類的列（只看支出；存錢進度在總覽的七格預算） */
 function GroupView({ R, center }: { R: RS; center: string }) {
-  const [open, setOpen] = useState<Bucket | null>(null)
-  const data = BUCKETS.map((key) => ({ key, value: R.buckets[key] })).filter((d) => d.value > 0).sort((a, b) => b.value - a.value)
+  const [open, setOpen] = useState<Slot | null>(null)
+  const data = ([...BUCKETS, 'none'] as Slot[]).map((key) => ({ key, value: R.buckets[key] })).filter((d) => d.value > 0).sort((a, b) => b.value - a.value)
   const total = data.reduce((x, d) => x + d.value, 0)
-  const meta = (k: string) => BUCKET_META[k as Bucket] ?? catMeta(k)
+  const meta = (k: string) => BUCKET_META[k as Slot] ?? catMeta(k)
   return (
     <>
-      <Donut data={data} total={total} center={center} meta={meta} label={(k) => BUCKET_META[k as Bucket]?.label ?? k} empty="這段期間沒有支出" />
+      <Donut data={data} total={total} center={center} meta={meta} label={(k) => BUCKET_META[k as Slot]?.label ?? k} empty="這段期間沒有支出" />
       <div className="grp-drill">
         {data.map(({ key: k, value: v }) => (
           <div key={k} className="grp-drill-item">

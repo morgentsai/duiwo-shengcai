@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import type { Bucket, BudgetCfg, Tx } from '../types'
+import type { Bucket, BudgetCfg, CatDef, Slot, Tx } from '../types'
 import { BUCKETS, BUCKET_META, DEFAULT_BUCKET_META, DEFAULT_PCT, catMeta } from '../types'
 import { useStore } from '../store'
 import { bucketOf, bucketPct, bucketStatus, budgetLimits, budgetStatus, incomeEstimate, isSavingAcc, lastDayOfMonth, money, monthLabel, myAmount, quickKey, shiftMonth, thisMonth } from '../logic'
@@ -284,10 +284,10 @@ export function BucketNameSettings() {
   )
 }
 
-export function BucketSelect({ value, onChange, label }: { value: Bucket; onChange: (v: Bucket) => void; label: string }) {
+export function BucketSelect({ value, onChange, label }: { value: Slot; onChange: (v: Slot) => void; label: string }) {
   return (
-    <select className="bucket-select" style={{ borderColor: BUCKET_META[value].color }} value={value} onChange={(e) => onChange(e.target.value as Bucket)} aria-label={`${label} 放在哪一格`}>
-      {BUCKETS.map((k) => <option key={k} value={k}>{BUCKET_META[k].emoji} {BUCKET_META[k].label}</option>)}
+    <select className="bucket-select" style={{ borderColor: BUCKET_META[value].color }} value={value} onChange={(e) => onChange(e.target.value as Slot)} aria-label={`${label} 放在哪一格`}>
+      {([...BUCKETS, 'none'] as Slot[]).map((k) => <option key={k} value={k}>{BUCKET_META[k].emoji} {BUCKET_META[k].label}</option>)}
     </select>
   )
 }
@@ -296,34 +296,45 @@ export function BucketSelect({ value, onChange, label }: { value: Bucket; onChan
 export function BucketMapSettings() {
   const { state, expCats, setBucket } = useStore()
   const [open, setOpen] = useState<string | null>(null)
+  // 整個分類（含所有子分類）都不列入的，收到最下面
+  const isOut = (c: CatDef) => bucketOf(state.bucketMap, c.key) === 'none' && c.subs.every((sb) => bucketOf(state.bucketMap, c.key, sb) === 'none')
+  const out = expCats.filter(isOut)
+  const row = (c: CatDef) => {
+    const g = bucketOf(state.bucketMap, c.key)
+    const diff = c.subs.filter((sb) => bucketOf(state.bucketMap, c.key, sb) !== g).length
+    const on = open === c.key
+    return (
+      <div key={c.key} className="bmap">
+        <div className="limit-row">
+          <button className="limit-name bmap-name" disabled={!c.subs.length} onClick={() => setOpen(on ? null : c.key)} aria-expanded={on}>
+            {c.emoji} {c.key}{c.subs.length > 0 && <span className="muted"> {on ? '▾' : '▸'}</span>}
+            {diff > 0 && <span className="muted tiny bmap-diff">{diff} 個子分類放別格</span>}
+          </button>
+          <BucketSelect value={g} onChange={(v) => setBucket(`${c.key}|*`, v)} label={c.key} />
+        </div>
+        {on && c.subs.map((sb) => (
+          <div key={sb} className="limit-row bmap-sub">
+            <span className="limit-name">└ {sb}</span>
+            <BucketSelect value={bucketOf(state.bucketMap, c.key, sb)} onChange={(v) => setBucket(`${c.key}|${sb}`, v)} label={`${c.key} ${sb}`} />
+          </div>
+        ))}
+      </div>
+    )
+  }
   return (
     <section className="card prefs-card" id="bucket-map">
       <div className="card-head"><h2>每一項放哪一格</h2></div>
-      <p className="muted small">右邊選單是整個分類放哪一格；點分類名稱可以展開，個別調整子分類。改了馬上生效，以前的紀錄也會重算。</p>
+      <p className="muted small">右邊選單是整個分類放哪一格；點分類名稱可以展開，個別調整子分類。改了馬上生效，以前的紀錄也會重算。不需要算進預算的，選「🚫 不列入預算」。</p>
       <div className="limit-list">
-        {expCats.map((c) => {
-          const g = bucketOf(state.bucketMap, c.key)
-          const diff = c.subs.filter((sb) => bucketOf(state.bucketMap, c.key, sb) !== g).length
-          const on = open === c.key
-          return (
-            <div key={c.key} className="bmap">
-              <div className="limit-row">
-                <button className="limit-name bmap-name" disabled={!c.subs.length} onClick={() => setOpen(on ? null : c.key)} aria-expanded={on}>
-                  {c.emoji} {c.key}{c.subs.length > 0 && <span className="muted"> {on ? '▾' : '▸'}</span>}
-                  {diff > 0 && <span className="muted tiny bmap-diff">{diff} 個子分類放別格</span>}
-                </button>
-                <BucketSelect value={g} onChange={(v) => setBucket(`${c.key}|*`, v)} label={c.key} />
-              </div>
-              {on && c.subs.map((sb) => (
-                <div key={sb} className="limit-row bmap-sub">
-                  <span className="limit-name">└ {sb}</span>
-                  <BucketSelect value={bucketOf(state.bucketMap, c.key, sb)} onChange={(v) => setBucket(`${c.key}|${sb}`, v)} label={`${c.key} ${sb}`} />
-                </div>
-              ))}
-            </div>
-          )
-        })}
+        {expCats.filter((c) => !isOut(c)).map(row)}
       </div>
+      {out.length > 0 && (
+        <details className="bmap-out">
+          <summary>🚫 不列入預算（{out.length}）<span className="muted tiny"> {out.map((c) => c.key).join('、')}</span></summary>
+          <div className="limit-list">{out.map(row)}</div>
+          <p className="muted tiny">這些分類的花費不佔七格額度，但仍會算進總支出。</p>
+        </details>
+      )}
       <p className="muted tiny">轉進證券戶的錢固定算「{BUCKET_META.invest.label}」，轉進儲蓄帳戶的錢固定算「{BUCKET_META.goal.label}」。</p>
     </section>
   )

@@ -1,4 +1,4 @@
-import type { Account, AppState, BudgetCfg, Bucket, EntryMode, EntryPrefs, Holding, InvSnapshot, PersonGroup, Receivable, Tx, Recur, RecurFreq } from './types'
+import type { Account, AppState, BudgetCfg, Bucket, Slot, EntryMode, EntryPrefs, Holding, InvSnapshot, PersonGroup, Receivable, Tx, Recur, RecurFreq } from './types'
 import { migrateCats } from './catmigrate'
 import { BUCKETS, DEFAULT_BUCKETS, DEFAULT_PCT, SAVE_BUCKETS, INCOME_CATEGORIES, QUICK_PICKS, catMeta, expenseCats, isFx } from './types'
 
@@ -517,8 +517,9 @@ export function rangeStats(s: AppState, start: string, end: string, mode: StatMo
   const incCat: Record<string, number> = {}
   const trCat: Record<string, number> = {}
   const pairs = new Map<string, PairRow>()
-  const grpCat = Object.fromEntries(BUCKETS.map((b) => [b, {}])) as Record<Bucket, Record<string, number>>
-  const grp = Object.fromEntries(BUCKETS.map((b) => [b, 0])) as Record<Bucket, number>
+  const slots: Slot[] = [...BUCKETS, 'none']
+  const grpCat = Object.fromEntries(slots.map((b) => [b, {}])) as Record<Slot, Record<string, number>>
+  const grp = Object.fromEntries(slots.map((b) => [b, 0])) as Record<Slot, number>
   const tot = { expense: 0, income: 0, transfer: 0, invest: 0, card: 0, shared: 0, nExp: 0, nInc: 0, nTr: 0 }
   const name = (id?: string, t?: Tx) => s.accounts.find((a) => a.id === id)?.name ?? (t?.tag === 'collect' ? '朋友還款' : t?.trade ? '持股' : '—')
   for (const t of s.txs) {
@@ -577,16 +578,16 @@ export function rangeStats(s: AppState, start: string, end: string, mode: StatMo
     incCats: rank(incCat),
     trCats: rank(trCat),
     pairs: [...pairs.values()].sort((a, b) => b.amount - a.amount),
-    /** 7 格：只含支出（存錢看 saving） */
+    /** 7 格＋不列入預算：只含支出（存錢看 saving） */
     buckets: grp,
-    bucketCats: Object.fromEntries(BUCKETS.map((b) => [b, rank(grpCat[b])])) as Record<Bucket, { key: string; value: number }[]>,
+    bucketCats: Object.fromEntries(slots.map((b) => [b, rank(grpCat[b])])) as Record<Slot, { key: string; value: number }[]>,
     saving: savingsIn(s, start, end),
   }
 }
 
 /* ---------------- 7 格預算 ---------------- */
 /** 一筆支出屬於哪一格：自己設的子分類 > 預設子分類 > 自己設的整個分類 > 預設分類 > 生活開銷 */
-export function bucketOf(map: Record<string, Bucket> | undefined, cat?: string, sub?: string): Bucket {
+export function bucketOf(map: Record<string, Slot> | undefined, cat?: string, sub?: string): Slot {
   const m = map ?? {}
   const c = cat ?? '其他'
   const k = `${c}|${sub}`

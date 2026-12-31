@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react'
 import type { Bucket, BudgetCfg, CatDef, Slot, Tx } from '../types'
-import { BUCKETS, BUCKET_META, DEFAULT_BUCKET_META, DEFAULT_PCT, catMeta } from '../types'
+import { BUCKETS, BUCKET_META, DEFAULT_BUCKET_META, DEFAULT_PCT, SAVE_BUCKETS, catMeta } from '../types'
 import { useStore } from '../store'
-import { bucketOf, projectList, slotOfTx, bucketPct, bucketStatus, budgetLimits, budgetStatus, incomeEstimate, isSavingAcc, lastDayOfMonth, money, monthLabel, myAmount, quickKey, shiftMonth, thisMonth } from '../logic'
+import { bucketOf, rollStart, withPlan, projectList, slotOfTx, bucketPct, bucketStatus, budgetLimits, budgetStatus, incomeEstimate, isSavingAcc, lastDayOfMonth, money, monthLabel, myAmount, quickKey, shiftMonth, thisMonth } from '../logic'
 import type { BudgetLevel } from '../logic'
 import { Segmented, Sheet } from './ui'
 import { TxRow } from './TxRow'
@@ -87,7 +87,7 @@ function BucketRow({ r, onOpen }: { r: BRow; onOpen: () => void }) {
           ? <span className="muted small">沒有分配額度</span>
           : <span className={`b-remain ${bar}`}>
               {r.level === 'over' && r.remain < 0 ? `超支 ${money(-r.remain, hidden)}`
-                : !r.save ? `餘額 ${money(r.remain, hidden)}`
+                : !r.save ? `${r.roll ? '還可用' : '餘額'} ${money(r.remain, hidden)}`
                 : r.done ? '已達標' : `還差 ${money(r.remain, hidden)}`}
             </span>}
       </div>
@@ -95,10 +95,11 @@ function BucketRow({ r, onOpen }: { r: BRow; onOpen: () => void }) {
       <div className="brow-meta muted small">
         <span>
           {both ? `已存 ${money(r.saved, hidden)}＋已花 ${money(r.spent, hidden)}` : r.save && !r.spent ? `已存 ${money(r.saved, hidden)}` : `已花 ${money(r.spent, hidden)}`}
-          {r.limit > 0 && ` / ${r.save ? '目標' : '上限'} ${money(r.limit, hidden)}`}
+          {r.limit > 0 && ` / ${r.save ? '目標' : r.carry ? '可用' : '上限'} ${money(r.limit, hidden)}`}
         </span>
         {r.limit > 0 && <span className={`b-pct ${bar}`}>{Math.floor(r.ratio * 100)}%</span>}
       </div>
+      {r.carry > 0 && <span className="muted tiny">🐷 本月 {money(r.base, hidden)}＋之前存下 {money(r.carry, hidden)}</span>}
     </div>
   )
 }
@@ -213,7 +214,7 @@ export function BucketPctSettings() {
   const total = BUCKETS.reduce((x, k) => x + pct[k], 0)
   const inc = num(income) || est.auto
   const save = () => {
-    setBudgetCfg({ ...cfg, pct, incomeEst: num(income) || undefined })
+    setBudgetCfg(withPlan(state, pct, num(income) || undefined))
     flash('已儲存七格比例')
   }
   return (
@@ -239,6 +240,30 @@ export function BucketPctSettings() {
         <button className="btn small primary" disabled={total !== 100} onClick={save}>儲存</button>
         {PCT_PRESETS.map((p) => <button key={p.label} className="btn small ghost" onClick={() => setDraft(toStr(p.pct))}>帶入{p.label}</button>)}
       </div>
+    </section>
+  )
+}
+
+/** 設定：哪幾格沒花完要存到下個月 */
+export function BucketRollSettings() {
+  const { state, setBudgetCfg } = useStore()
+  const cfg: BudgetCfg = state.budgetCfg ?? {}
+  return (
+    <section className="card prefs-card" id="bucket-roll">
+      <div className="card-head"><h2>🐷 存錢筒</h2></div>
+      <p className="muted small">打開的格子，這個月沒花完的額度會存到下個月，可以存幾個月再買大一點的東西。超支不會變成欠款，下個月從 0 重新存。</p>
+      <div className="limit-list">
+        {BUCKETS.filter((k) => !SAVE_BUCKETS.includes(k)).map((k) => {
+          const from = rollStart(state, k)
+          return (
+            <label key={k} className="limit-row">
+              <span className="limit-name">{BUCKET_META[k].emoji} {BUCKET_META[k].label}{from && <span className="muted tiny bmap-diff">從 {monthLabel(from)}開始存</span>}</span>
+              <input type="checkbox" className="switch" checked={!!from} onChange={(e) => setBudgetCfg({ ...cfg, roll: { ...(cfg.roll ?? {}), [k]: e.target.checked ? thisMonth() : '' } })} aria-label={`${BUCKET_META[k].label} 存錢筒`} />
+            </label>
+          )
+        })}
+      </div>
+      <p className="muted tiny">這裡存的是額度，錢還在你原本的帳戶裡，不會產生轉帳。</p>
     </section>
   )
 }

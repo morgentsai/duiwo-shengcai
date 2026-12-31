@@ -214,6 +214,10 @@ export interface BudgetCfg {
   overrides?: Record<string, { cats?: Record<string, number>; total?: number }>
   /** 7 格預算的比例（%），合計 100；沒設定的用 DEFAULT_PCT */
   pct?: Record<Bucket, number>
+  /** 存錢筒格子：值＝從哪個月開始累積（YYYY-MM），空字串＝關閉；沒設定的用 DEFAULT_ROLL */
+  roll?: Partial<Record<Bucket, string>>
+  /** 比例／收入的異動紀錄（從該月起生效），讓以前月份的累積不會因為改比例而變動 */
+  planLog?: Record<string, { pct: Record<Bucket, number>; income: number }>
   /** 7 格自訂名稱與圖示；沒設定的用預設 */
   names?: Partial<Record<Bucket, { label?: string; emoji?: string }>>
   /** 舊版（v3.10 以前）三大類預算：保留不使用 */
@@ -250,6 +254,8 @@ export function setBucketNames(names?: BudgetCfg['names']) {
   BUCKET_META = { ...own, none: DEFAULT_BUCKET_META.none }
 }
 export const SAVE_BUCKETS: Bucket[] = ['invest', 'goal']
+/** 預設會累積的格子：沒花完的額度存到下個月 */
+export const DEFAULT_ROLL: Partial<Record<Bucket, string>> = { family: '2027-01', growth: '2027-01', joy: '2027-01' }
 export const DEFAULT_PCT: Record<Bucket, number> = { fixed: 30, life: 20, family: 10, invest: 20, goal: 10, growth: 5, joy: 5 }
 /** 預設歸類：`分類|*` 是整個分類，`分類|子分類` 優先；都沒有的歸生活開銷。
  *  固定＝房租、保險、交通、電信、訂閱；生活＝三餐、日用品；家人＝給爸媽、紅包、慶生；

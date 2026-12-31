@@ -1,6 +1,6 @@
 import type { Account, AppState, BudgetCfg, Bucket, Slot, EntryMode, EntryPrefs, Holding, InvSnapshot, PersonGroup, Receivable, Tx, Recur, RecurFreq } from './types'
 import { migrateCats } from './catmigrate'
-import { BUCKETS, DEFAULT_BUCKETS, DEFAULT_PCT, SAVE_BUCKETS, INCOME_CATEGORIES, QUICK_PICKS, catMeta, expenseCats, isFx } from './types'
+import { BUCKETS, DEFAULT_BUCKETS, DEFAULT_PCT, DEFAULT_ROLL, SAVE_BUCKETS, INCOME_CATEGORIES, QUICK_PICKS, catMeta, expenseCats, isFx } from './types'
 
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4)
 
@@ -644,22 +644,57 @@ export const lastDayOfMonth = (m: string) => `${m}-${String(new Date(Date.UTC(Nu
 
 export const bucketPct = (s: AppState): Record<Bucket, number> => ({ ...DEFAULT_PCT, ...(s.budgetCfg?.pct ?? {}) })
 
+export const rollStart = (s: AppState, k: Bucket): string => (SAVE_BUCKETS.includes(k) ? '' : s.budgetCfg?.roll?.[k] ?? DEFAULT_ROLL[k] ?? '')
+
+/** 某月適用的比例與收入：本月（含以後）用現在的設定，以前的月份用當時的設定 */
+function planAt(s: AppState, month: string) {
+  const now = { pct: bucketPct(s), income: incomeEstimate(s).value }
+  if (month >= thisMonth()) return now
+  const log = s.budgetCfg?.planLog ?? {}
+  const k = Object.keys(log).filter((m) => m <= month).sort().pop()
+  return k ? log[k] : now
+}
+/** 儲存比例時一起記下異動：第一次先補一筆舊設定給以前的月份 */
+export function withPlan(s: AppState, pct: Record<Bucket, number>, incomeEst?: number): BudgetCfg {
+  const cfg = s.budgetCfg ?? {}
+  const est = incomeEstimate(s)
+  const log = { ...(cfg.planLog ?? {}) }
+  if (!Object.keys(log).length) log['2000-01'] = { pct: bucketPct(s), income: est.value }
+  log[thisMonth()] = { pct, income: incomeEst || est.auto }
+  return { ...cfg, pct, incomeEst, planLog: log }
+}
+/** 存錢筒：從開始月份到上個月，每月沒花完的額度加總；超支只扣到 0，不會變成欠款 */
+export function carryOver(s: AppState, month: string, mode: StatMode = 'spend'): Partial<Record<Bucket, number>> {
+  const starts = BUCKETS.map((k) => [k, rollStart(s, k)] as const).filter(([, m]) => m && m < month)
+  const out: Partial<Record<Bucket, number>> = {}
+  if (!starts.length) return out
+  for (let m = starts.map(([, x]) => x).sort()[0]; m < month; m = shiftMonth(m, 1)) {
+    const R = rangeStats(s, `${m}-01`, lastDayOfMonth(m), mode)
+    const p = planAt(s, m)
+    for (const [k, from] of starts) if (m >= from) out[k] = Math.max(0, (out[k] ?? 0) + Math.round((p.income * p.pct[k]) / 100) - R.buckets[k])
+  }
+  return out
+}
+
 /** 某月 7 格預算狀態（預設依刷卡日；分帳只算自己的份額）。額度＝每月收入 × 比例。
  *  投資／人生目標：存入越多越好；但歸到這格的支出（例如旅遊）超過額度時仍算超支。 */
 export function bucketStatus(s: AppState, month: string, mode: StatMode = 'spend') {
   const R = rangeStats(s, `${month}-01`, lastDayOfMonth(month), mode)
   const income = incomeEstimate(s).value
   const pct = bucketPct(s)
+  const carried = carryOver(s, month, mode)
   const rows = BUCKETS.map((key) => {
     const save = SAVE_BUCKETS.includes(key)
     const spent = R.buckets[key]
     const saved = key === 'invest' || key === 'goal' ? R.saving.to[key] : 0
     const used = spent + saved
-    const limit = Math.round((income * pct[key]) / 100)
+    const base = Math.round((income * pct[key]) / 100)
+    const carry = carried[key] ?? 0
+    const limit = base + carry
     const over = save && spent > limit
     const remain = limit - (over ? spent : used)
     const level: BudgetLevel = save ? (over && limit ? 'over' : 'ok') : budgetLevel(spent, limit)
-    return { key, pct: pct[key], save, spent, saved, used, limit, remain, ratio: limit ? Math.max(0, over ? spent : used) / limit : 0, level, done: save && !over && limit > 0 && used >= limit }
+    return { key, pct: pct[key], save, spent, saved, used, base, carry, roll: !!rollStart(s, key), limit, remain, ratio: limit ? Math.max(0, over ? spent : used) / limit : 0, level, done: save && !over && limit > 0 && used >= limit }
   })
   return { income, rows }
 }
